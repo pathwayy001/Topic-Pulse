@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#1D4ED8"/>
+  <rect x="44" y="44" width="424" height="424" rx="84" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="6"/>
+  <!-- Stylized book/pulse mark -->
+  <path d="M132 178C132 162.536 144.536 150 160 150H234C246.15 150 256 159.85 256 172V354C256 341.85 246.15 332 234 332H160C144.536 332 132 319.464 132 304V178Z" fill="#FFFFFF" fill-opacity="0.96"/>
+  <path d="M380 178C380 162.536 367.464 150 352 150H278C265.85 150 256 159.85 256 172V354C256 341.85 265.85 332 278 332H352C367.464 332 380 319.464 380 304V178Z" fill="#DBEAFE"/>
+  <path d="M168 242H204L224 202L252 280L276 226L294 242H344" stroke="#1D4ED8" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

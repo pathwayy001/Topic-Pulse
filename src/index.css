@@ -1,0 +1,96 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #f8f9fb;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f1f4f8;
+  --color-ink: #0c1424;
+  --color-accent: #1d4ed8;
+  --color-accent-hover: #1e40af;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-ink);
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  section[id] {
+    scroll-margin-top: 5.5rem;
+  }
+}
+
+@layer components {
+  /* Unified text input styling */
+  .tp-input {
+    @apply w-full h-11 rounded-xl border border-slate-200/90 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-[0_1px_2px_rgba(12,20,36,0.03)] transition-all duration-150 hover:border-slate-300 focus:outline-none focus:border-blue-700 focus:ring-4 focus:ring-blue-700/10;
+  }
+
+  /* Unified select styling with custom vector chevron */
+  .tp-select {
+    @apply w-full appearance-none rounded-xl border border-slate-200/90 bg-white pl-3.5 pr-9 text-slate-900 shadow-[0_1px_2px_rgba(12,20,36,0.03)] transition-all duration-150 hover:border-slate-300 focus:outline-none focus:border-blue-700 focus:ring-4 focus:ring-blue-700/10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem 1rem;
+  }
+
+  /* Unified primary button */
+  .tp-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 bg-blue-700 hover:bg-blue-800 active:scale-[0.99] text-white font-medium shadow-[0_1px_2px_rgba(29,78,216,0.22)] hover:shadow-[0_6px_16px_-6px_rgba(29,78,216,0.38)] transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-700 disabled:opacity-60 disabled:pointer-events-none;
+  }
+
+  /* Unified secondary bordered button */
+  .tp-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 border border-slate-200/90 hover:border-slate-300 bg-white hover:bg-slate-50 active:scale-[0.99] text-slate-800 hover:text-slate-950 font-medium shadow-[0_1px_2px_rgba(12,20,36,0.03)] transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-blue-700;
+  }
+
+  /* Subtle single-elevation card */
+  .tp-card {
+    @apply rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_3px_rgba(12,20,36,0.04)];
+  }
+}
+
+.tabular-figures {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .tp-btn-primary,
+  .tp-btn-secondary {
+    transition: none;
+  }
+}
