@@ -81,13 +81,13 @@ export default function App() {
                   Contextual Research Topic Generator
                 </p>
                 <h1 className="text-[clamp(2rem,5vw,3.75rem)] font-semibold tracking-[-0.025em] text-[#0C1424] leading-[1.08] text-balance mb-5 sm:mb-6">
-                  Research topics grounded in recent literature, scoped to your lab
+                  Research topics grounded in recent literature, scoped to your reality
                 </h1>
                 <p className="text-[15px] sm:text-lg text-slate-600 leading-[1.65] max-w-[58ch] mb-7 sm:mb-9">
-                  Stop pitching generic chatbot titles your department cannot execute. TopicPulse
-                  pairs 2024–2026 scholarly abstracts from OpenAlex with your degree level, lab
-                  resources, timeframe, and regional focus—delivering feasible angles with verified
-                  DOI anchor papers.
+                  Whether you study Biochemistry, Economics, Law, Engineering, Education, or the
+                  Humanities, TopicPulse pairs 2024–2026 OpenAlex abstracts with your degree level,
+                  budget, methodology, and region—delivering feasible angles with verified DOI
+                  anchor papers.
                 </p>
 
                 <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-3.5">
@@ -112,7 +112,7 @@ export default function App() {
 
                 {/* Quiet unboxed metadata line */}
                 <div className="mt-8 sm:mt-10 pt-5 sm:pt-6 border-t border-slate-200/90 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-medium text-slate-500">
-                  <span>No sign-up required for first search</span>
+                  <span>30+ fields & custom topics</span>
                   <span aria-hidden="true" className="text-slate-300">
                     ·
                   </span>

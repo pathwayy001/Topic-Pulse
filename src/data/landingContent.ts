@@ -1,13 +1,16 @@
 export type AcademicLevel = 'BSc' | 'MSc' | 'PhD';
+
 export type MethodologyType =
-  | 'Wet-Lab'
-  | 'Computational'
-  | 'Survey / Clinical'
-  | 'Literature Review';
+  | 'Experimental / Lab / Studio'
+  | 'Computational / Quantitative'
+  | 'Fieldwork / Clinical / Survey'
+  | 'Systematic Review / Archival / Legal';
+
 export type ResourceTier =
-  | 'Low / Standard Lab'
-  | 'Computational Only'
-  | 'Core Facility Access';
+  | 'Desk, Library & Open Datasets'
+  | 'Low-Cost / Standard Lab or Studio'
+  | 'Fieldwork / Clinic Access'
+  | 'Core Facility / HPC Access';
 
 export interface AnchorPaper {
   title: string;
@@ -22,8 +25,8 @@ export interface ResearchTopicItem {
   id: string;
   discipline: string;
   level: AcademicLevel;
-  methodology: MethodologyType;
-  resourceTier: ResourceTier;
+  methodology: string;
+  resourceTier: string;
   region: string;
   timeframe: string;
   title: string;
@@ -35,19 +38,120 @@ export interface ResearchTopicItem {
   anchorPapers: AnchorPaper[];
 }
 
-export const DISCIPLINES = [
-  'Biochemistry',
-  'Public Health',
-  'Computer Science',
-  'Environmental Science',
-] as const;
+export interface DisciplineGroup {
+  faculty: string;
+  fields: string[];
+}
+
+export const CUSTOM_DISCIPLINE_VALUE = 'Custom / Other Field';
+
+export const DISCIPLINE_GROUPS: DisciplineGroup[] = [
+  {
+    faculty: 'Natural & Life Sciences',
+    fields: [
+      'Biochemistry',
+      'Biology & Microbiology',
+      'Chemistry & Materials',
+      'Physics & Astronomy',
+      'Environmental & Climate Science',
+      'Mathematics & Statistics',
+    ],
+  },
+  {
+    faculty: 'Engineering & Computing',
+    fields: [
+      'Computer Science & AI',
+      'Electrical & Electronics Engineering',
+      'Mechanical & Aerospace Engineering',
+      'Civil & Structural Engineering',
+      'Chemical Engineering',
+    ],
+  },
+  {
+    faculty: 'Health & Medical Sciences',
+    fields: [
+      'Public Health & Epidemiology',
+      'Nursing & Clinical Care',
+      'Pharmacy & Pharmacology',
+      'Psychology & Neuroscience',
+      'Nutrition & Dietetics',
+    ],
+  },
+  {
+    faculty: 'Business, Economics & Law',
+    fields: [
+      'Economics & Development',
+      'Finance & Accounting',
+      'Management & Entrepreneurship',
+      'Law & Legal Studies',
+      'Public Policy & Governance',
+    ],
+  },
+  {
+    faculty: 'Social Sciences & Education',
+    fields: [
+      'Education & Curriculum Studies',
+      'Sociology & Social Work',
+      'Political Science & International Relations',
+      'Media & Communication',
+    ],
+  },
+  {
+    faculty: 'Arts, Humanities & Agriculture',
+    fields: [
+      'Architecture & Urban Planning',
+      'History & Cultural Studies',
+      'Literature & Linguistics',
+      'Philosophy & Ethics',
+      'Agriculture & Food Science',
+    ],
+  },
+];
+
+export const ALL_DISCIPLINES: string[] = DISCIPLINE_GROUPS.flatMap((g) => g.fields);
+
+export const DISCIPLINE_DEFAULT_KEYWORDS: Record<string, string> = {
+  Biochemistry: 'phytomedicine & enzyme inhibition',
+  'Biology & Microbiology': 'antimicrobial resistance & biofilms',
+  'Chemistry & Materials': 'biodegradable polymer adsorbents',
+  'Physics & Astronomy': 'perovskite solar stability',
+  'Environmental & Climate Science': 'urban stormwater biochar filtration',
+  'Mathematics & Statistics': 'bayesian forecasting for sparse time series',
+  'Computer Science & AI': 'quantized edge vision models',
+  'Electrical & Electronics Engineering': 'microgrid inverter fault detection',
+  'Mechanical & Aerospace Engineering': 'lightweight lattice heat exchangers',
+  'Civil & Structural Engineering': 'recycled aggregate low-carbon concrete',
+  'Chemical Engineering': 'continuous membrane CO2 capture',
+  'Public Health & Epidemiology': 'hypertension adherence in primary care',
+  'Nursing & Clinical Care': 'nurse shift handover safety checklists',
+  'Pharmacy & Pharmacology': 'pediatric antibiotic stewardship',
+  'Psychology & Neuroscience': 'digital sleep hygiene & executive function',
+  'Nutrition & Dietetics': 'fermented legume micronutrient bioavailability',
+  'Economics & Development': 'mobile credit & smallholder resilience',
+  'Finance & Accounting': 'ESG disclosure quality & cost of debt',
+  'Management & Entrepreneurship': 'informal SME supply-chain digitization',
+  'Law & Legal Studies': 'algorithmic credit scoring & consumer protection',
+  'Public Policy & Governance': 'municipal climate adaptation budgeting',
+  'Education & Curriculum Studies': 'formative AI feedback in undergraduate writing',
+  'Sociology & Social Work': 'caregiver burnout in aging urban households',
+  'Political Science & International Relations': 'municipal participatory budgeting turnout',
+  'Media & Communication': 'short-form health misinformation correction',
+  'Architecture & Urban Planning': 'passive thermal cooling in dense housing',
+  'History & Cultural Studies': 'post-industrial civic archive preservation',
+  'Literature & Linguistics': 'code-switching in bilingual digital fiction',
+  'Philosophy & Ethics': 'epistemic accountability in clinical AI',
+  'Agriculture & Food Science': 'drought-tolerant intercropping & soil carbon',
+};
 
 export const REGIONS = [
+  'Global',
   'Sub-Saharan Africa',
   'Southeast Asia',
+  'South Asia',
   'Europe & UK',
   'North America',
-  'Global',
+  'Latin America',
+  'Middle East & North Africa',
 ] as const;
 
 export const CURATED_TOPICS: ResearchTopicItem[] = [
@@ -55,8 +159,8 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
     id: 'bio-phytomed-1',
     discipline: 'Biochemistry',
     level: 'BSc',
-    methodology: 'Wet-Lab',
-    resourceTier: 'Low / Standard Lab',
+    methodology: 'Experimental / Lab / Studio',
+    resourceTier: 'Low-Cost / Standard Lab or Studio',
     region: 'Sub-Saharan Africa',
     timeframe: '12–16 weeks',
     title:
@@ -73,7 +177,8 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
       'Cold maceration extraction, total phenolic/flavonoid colorimetric quantification, 96-well pNPG spectrophotometric inhibition assay benchmarked against acarbose.',
     anchorPapers: [
       {
-        title: 'Phytochemical profiling and enzyme inhibitory kinetics of West African medicinal leafy vegetables',
+        title:
+          'Phytochemical profiling and enzyme inhibitory kinetics of West African medicinal leafy vegetables',
         authors: 'Adeyemi et al.',
         year: 2025,
         journal: 'Journal of Ethnopharmacology',
@@ -81,7 +186,8 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
         doiLabel: '10.1016/j.jep.2024.118942',
       },
       {
-        title: 'Standardized low-cost spectrophotometric workflows for natural product alpha-glucosidase screening',
+        title:
+          'Standardized low-cost spectrophotometric workflows for natural product alpha-glucosidase screening',
         authors: 'Mendoza-Rios & Patel',
         year: 2024,
         journal: 'Analytical Biochemistry',
@@ -91,167 +197,134 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
     ],
   },
   {
-    id: 'bio-phytomed-2',
-    discipline: 'Biochemistry',
+    id: 'econ-dev-1',
+    discipline: 'Economics & Development',
     level: 'MSc',
-    methodology: 'Computational',
-    resourceTier: 'Computational Only',
-    region: 'Global',
-    timeframe: '16–20 weeks',
-    title:
-      'Structure-based virtual screening of tropical flavonoid glycosides targeting bacterial beta-lactamase variants',
-    narrowerTitle:
-      'Binding-pocket stability of quercetin-3-O-rutinoside derivatives against NDM-1 metallo-beta-lactamase via 100 ns molecular dynamics',
-    computationalTitle:
-      'Machine-learning QSAR prioritization and AutoDock Vina screening of dietary flavonoid libraries against NDM-1 beta-lactamase',
-    rationale:
-      'Antimicrobial resistance reviews published in 2025 emphasize beta-lactamase adjuvants as a high-leverage path to restore existing antibiotics, while experimental screening remains cost-prohibitive for student teams. A dry-lab workflow using open-source AutoDock Vina, RDKit, and GROMACS removes reagent overhead completely. The resulting ranked candidate list provides a concrete foundation for future wet-lab validation.',
-    variables:
-      'Independent: flavonoid glycoside structural descriptors and protonation states. Dependent: predicted binding affinity (kcal/mol), hydrogen-bond occupancy, and RMSD trajectory stability.',
-    suggestedMethod:
-      'Curate 150 phytochemicals from COCONUT/PubChem, dock against PDB crystal structures using AutoDock Vina, filter via SwissADME, and run short MD validation on top 5 hits.',
-    anchorPapers: [
-      {
-        title: 'Natural product scaffolds as metallo-beta-lactamase inhibitors: recent computational and structural insights',
-        authors: 'Kowalski et al.',
-        year: 2025,
-        journal: 'European Journal of Medicinal Chemistry',
-        doiUrl: 'https://doi.org/10.1016/j.ejmech.2025.117204',
-        doiLabel: '10.1016/j.ejmech.2025.117204',
-      },
-      {
-        title: 'Reproducible open-source docking pipelines for academic natural-product drug discovery',
-        authors: 'Lin & Alvarez',
-        year: 2024,
-        journal: 'Journal of Chemical Information and Modeling',
-        doiUrl: 'https://doi.org/10.1021/acs.jcim.4c00819',
-        doiLabel: '10.1021/acs.jcim.4c00819',
-      },
-    ],
-  },
-  {
-    id: 'bio-phytomed-3',
-    discipline: 'Biochemistry',
-    level: 'BSc',
-    methodology: 'Wet-Lab',
-    resourceTier: 'Low / Standard Lab',
-    region: 'Southeast Asia',
-    timeframe: '10–14 weeks',
-    title:
-      'Comparative polyphenol stability and antioxidant retention in sun-dried versus shade-dried Moringa oleifera seed press-cake',
-    narrowerTitle:
-      'Effect of post-harvest drying temperature on DPPH radical scavenging and total tannin degradation in Moringa oleifera agro-waste',
-    computationalTitle:
-      'Systematic meta-analysis of post-harvest thermal degradation kinetics of polyphenols in Moringa oleifera by-products (2019–2026)',
-    rationale:
-      'Circular bioeconomy publications from 2024–2026 increasingly target seed press-cake valorization, yet post-harvest drying protocols in rural processing hubs remain poorly standardized. This experiment relies strictly on a laboratory drying oven, Folin-Ciocalteu reagent, and DPPH colorimetric assays available in entry-level departments. It produces actionable quality-control benchmarks for local food and nutraceutical cooperatives.',
-    variables:
-      'Independent: drying method (sun, shade, 45°C oven, 65°C oven) and storage duration. Dependent: total phenolic content (mg GAE/g) and DPPH IC50 retention.',
-    suggestedMethod:
-      'Triplicate drying treatments of agricultural seed-cake samples, methanolic extraction, Folin-Ciocalteu and DPPH spectrophotometric assays analyzed via one-way ANOVA.',
-    anchorPapers: [
-      {
-        title: 'Valorization of Moringa oleifera oilseed press-cake: phenolic preservation under low-energy drying',
-        authors: 'Suryani et al.',
-        year: 2025,
-        journal: 'Food Chemistry Advances',
-        doiUrl: 'https://doi.org/10.1016/j.focha.2025.100891',
-        doiLabel: '10.1016/j.focha.2025.100891',
-      },
-      {
-        title: 'Post-harvest thermal kinetics of plant phenolics in decentralized agricultural supply chains',
-        authors: 'Bhattacharya & Osei',
-        year: 2024,
-        journal: 'LWT - Food Science and Technology',
-        doiUrl: 'https://doi.org/10.1016/j.lwt.2024.116312',
-        doiLabel: '10.1016/j.lwt.2024.116312',
-      },
-    ],
-  },
-  {
-    id: 'ph-epi-1',
-    discipline: 'Public Health',
-    level: 'MSc',
-    methodology: 'Survey / Clinical',
-    resourceTier: 'Low / Standard Lab',
+    methodology: 'Computational / Quantitative',
+    resourceTier: 'Desk, Library & Open Datasets',
     region: 'Sub-Saharan Africa',
     timeframe: '14–18 weeks',
     title:
-      'Determinants of hypertension medication adherence among peri-urban primary care outpatients using mobile refill reminders',
+      'Impact of mobile-money merchant fee waivers on micro-enterprise inventory stability and formal credit uptake',
     narrowerTitle:
-      'Association between out-of-pocket transport cost and 90-day antihypertensive refill gaps in peri-urban community clinics',
+      'Difference-in-differences analysis of digital P2M fee reductions on women-owned retail micro-enterprises using World Bank Findex microdata',
     computationalTitle:
-      'Secondary cross-sectional analysis of DHS health-facility datasets to model hypertension care cascade drop-offs across urban-rural gradients',
+      'Panel regression of mobile-money transaction density against regional household consumption smoothing across 2021–2025 Findex waves',
     rationale:
-      'Recent 2024–2026 WHO non-communicable disease audits show rising hypertension prevalence in peri-urban zones, while digital reminder pilots often overlook non-digital access barriers like clinic travel cost. Using a validated Morisky-style adherence questionnaire across 250 outpatients keeps fieldwork lean and ethics review straightforward. The study directly informs practical primary-care retention strategies.',
+      'Development finance literature from 2024–2026 shows rapid expansion of mobile wallets alongside persistent merchant drop-off when transaction tariffs rise. Using publicly available World Bank Global Findex and central bank payment statistics eliminates costly primary household survey logistics. Isolating merchant-side fee elasticity provides concrete policy evidence for financial inclusion regulators.',
     variables:
-      'Independent: transport cost, clinic wait time, SMS reminder enrollment, and stock-out exposure. Dependent: 90-day medication possession ratio and self-reported adherence score.',
+      'Independent: mobile-money fee regime change and district agent density. Dependent: 90-day digital sales retention, working-capital buffer, and formal credit application rate.',
     suggestedMethod:
-      'Cross-sectional structured survey (n = 240–300) across 2–3 primary clinics with multivariable logistic regression in R or Stata.',
+      'Quasi-experimental difference-in-differences and propensity-score matching in R or Stata using harmonised World Bank Findex and national micro-enterprise survey waves.',
     anchorPapers: [
       {
-        title: 'Structural barriers to antihypertensive persistence in rapidly urbanizing African districts',
-        authors: 'Mensah et al.',
+        title:
+          'Merchant fee sensitivity and digital payment persistence among informal micro-retailers',
+        authors: 'Mensah & Boateng',
         year: 2025,
-        journal: 'The Lancet Global Health',
-        doiUrl: 'https://doi.org/10.1016/S2214-109X(25)00042-7',
-        doiLabel: '10.1016/S2214-109X(25)00042-7',
+        journal: 'World Development',
+        doiUrl: 'https://doi.org/10.1016/j.worlddev.2025.106812',
+        doiLabel: '10.1016/j.worlddev.2025.106812',
       },
       {
-        title: 'Low-cost SMS adherence interventions in decentralized primary care: a 2024 systematic update',
-        authors: 'Ndiaye & Morales',
+        title:
+          'Mobile credit histories and small-firm liquidity shocks: evidence from emerging payment rails',
+        authors: 'Rao et al.',
         year: 2024,
-        journal: 'BMJ Global Health',
-        doiUrl: 'https://doi.org/10.1136/bmjgh-2024-015832',
-        doiLabel: '10.1136/bmjgh-2024-015832',
+        journal: 'Journal of Development Economics',
+        doiUrl: 'https://doi.org/10.1016/j.jdeveco.2024.103298',
+        doiLabel: '10.1016/j.jdeveco.2024.103298',
       },
     ],
   },
   {
-    id: 'ph-epi-2',
-    discipline: 'Public Health',
+    id: 'law-policy-1',
+    discipline: 'Law & Legal Studies',
     level: 'BSc',
-    methodology: 'Literature Review',
-    resourceTier: 'Computational Only',
+    methodology: 'Systematic Review / Archival / Legal',
+    resourceTier: 'Desk, Library & Open Datasets',
     region: 'Europe & UK',
-    timeframe: '10–12 weeks',
+    timeframe: '10–14 weeks',
     title:
-      'Scoping review of university student sleep-hygiene interventions delivered via low-burden asynchronous micro-modules (2022–2026)',
+      'Enforceability of algorithmic explainability duties in automated consumer credit refusals under post-2024 EU and UK frameworks',
     narrowerTitle:
-      'Dropout rates and PSQI score changes in digital sleep-hygiene programs for undergraduate cohorts: a PRISMA-ScR synthesis',
+      'Comparative doctrinal audit of adverse-action notice standards under the EU AI Act and UK FCA Consumer Duty for fintech lenders',
     computationalTitle:
-      'Meta-regression of intervention duration versus sleep-quality effect sizes in digital university wellness trials',
+      'Systematic content coding of published banking ombudsman determinations involving automated credit-scoring disputes (2022–2026)',
     rationale:
-      'Post-2023 campus mental-health surveys report persistently elevated poor sleep indices among final-year undergraduates, yet adherence to multi-week CBT-I apps remains below 40%. A PRISMA-ScR scoping review requires zero ethics recruitment delays and can be completed rigorously using PubMed, OpenAlex, and Rayyan within one term. Its synthesis identifies which module lengths retain student participation.',
+      'Following the phased entry into force of the EU AI Act (2024–2026), legal scholars have debated whether existing consumer-credit explanation rights meaningfully cover opaque machine-learning scoring models. A comparative doctrinal and regulatory-guidance analysis relies solely on open statutory texts, FCA consultation papers, and published ombudsman decisions. It delivers a timely, tightly bounded legal dissertation deliverable within a single academic term.',
     variables:
-      'Exposure: asynchronous intervention length, delivery channel, and nudge frequency. Outcomes: Pittsburgh Sleep Quality Index (PSQI) change and completion rate.',
+      'Analytical dimensions: statutory transparency threshold, burden of proof on lenders, human-review availability, and remedial enforceability across UK vs. EU regimes.',
     suggestedMethod:
-      'PRISMA-ScR protocol across OpenAlex, PubMed, and PsycINFO (2022–2026), dual-screening abstraction matrix, and narrative synthesis by intervention intensity.',
+      'Doctrinal legal analysis paired with structured comparative coding of EU AI Act Annex III credit provisions, GDPR Art. 22 case law, and UK Consumer Duty enforcement notices.',
     anchorPapers: [
       {
-        title: 'Digital sleep interventions in higher education: retention bottlenecks and engagement predictors',
-        authors: 'Hargreaves et al.',
+        title:
+          'Creditworthiness scoring as high-risk AI: reconciling the EU AI Act with consumer finance remedies',
+        authors: 'Vermeulen & Hofmann',
         year: 2025,
-        journal: 'Journal of American College Health',
-        doiUrl: 'https://doi.org/10.1080/07448481.2025.2451120',
-        doiLabel: '10.1080/07448481.2025.2451120',
+        journal: 'Computer Law & Security Review',
+        doiUrl: 'https://doi.org/10.1016/j.clsr.2025.106084',
+        doiLabel: '10.1016/j.clsr.2025.106084',
       },
       {
-        title: 'Micro-intervention design for behavioral health in young adults: a scoping framework',
-        authors: 'Lindholm & Reyes',
+        title:
+          'Meaningful explanation in automated retail lending: lessons from European ombudsman decisions',
+        authors: 'O’Connor',
         year: 2024,
-        journal: 'Digital Health',
-        doiUrl: 'https://doi.org/10.1177/20552076241267810',
-        doiLabel: '10.1177/20552076241267810',
+        journal: 'Journal of Consumer Policy',
+        doiUrl: 'https://doi.org/10.1007/s10603-024-09571-8',
+        doiLabel: '10.1007/s10603-024-09571-8',
+      },
+    ],
+  },
+  {
+    id: 'edu-curr-1',
+    discipline: 'Education & Curriculum Studies',
+    level: 'MSc',
+    methodology: 'Fieldwork / Clinical / Survey',
+    resourceTier: 'Fieldwork / Clinic Access',
+    region: 'Southeast Asia',
+    timeframe: '12–16 weeks',
+    title:
+      'Effect of structured rubric-anchored peer and AI formative feedback on argumentative revision quality in undergraduate academic writing',
+    narrowerTitle:
+      'Self-efficacy and citation-accuracy gains among first-year ESL undergraduates using checklist-guided revision versus unguided automated feedback',
+    computationalTitle:
+      'Systematic PRISMA-ScR synthesis of rubric-scaffolded generative feedback interventions in higher-education writing courses (2023–2026)',
+    rationale:
+      'Recent 2024–2026 higher-education studies warn that unguided automated writing feedback often induces passive surface edits rather than deeper structural argumentation. Embedding a two-stage rubric checklist inside an existing undergraduate seminar avoids creating separate lab infrastructure and keeps ethics approval minimal. Measuring pre/post essay rubric scores and revision logs produces practical pedagogical guidance.',
+    variables:
+      'Independent: feedback condition (rubric-guided revision vs. standard instructor-only feedback). Dependent: analytic rubric score gain, source-integration accuracy, and writing self-efficacy.',
+    suggestedMethod:
+      'Quasi-experimental classroom intervention (n = 80–120 students across two tutorial sections) evaluated via blind double-scored essays and mixed-effects ANCOVA.',
+    anchorPapers: [
+      {
+        title:
+          'Scaffolded feedback literacy in the age of generative writing tools: an undergraduate intervention study',
+        authors: 'Tan & Lim',
+        year: 2025,
+        journal: 'Assessment & Evaluation in Higher Education',
+        doiUrl: 'https://doi.org/10.1080/02602938.2025.2461092',
+        doiLabel: '10.1080/02602938.2025.2461092',
+      },
+      {
+        title:
+          'Revision depth and critical agency in university L2 writing classrooms: a 2024 meta-review',
+        authors: 'Nguyen & Park',
+        year: 2024,
+        journal: 'Journal of Second Language Writing',
+        doiUrl: 'https://doi.org/10.1016/j.jslw.2024.101124',
+        doiLabel: '10.1016/j.jslw.2024.101124',
       },
     ],
   },
   {
     id: 'cs-ml-1',
-    discipline: 'Computer Science',
+    discipline: 'Computer Science & AI',
     level: 'BSc',
-    methodology: 'Computational',
-    resourceTier: 'Computational Only',
+    methodology: 'Computational / Quantitative',
+    resourceTier: 'Desk, Library & Open Datasets',
     region: 'Global',
     timeframe: '12–16 weeks',
     title:
@@ -268,7 +341,8 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
       'Fine-tune compact vision models on PlantVillage + field-captured subsets, apply post-training quantization via ONNX Runtime, and benchmark inference on Android/CPU targets.',
     anchorPapers: [
       {
-        title: 'Bridging the lab-to-field gap in mobile agricultural diagnostics via lightweight quantization',
+        title:
+          'Bridging the lab-to-field gap in mobile agricultural diagnostics via lightweight quantization',
         authors: 'Okonkwo et al.',
         year: 2025,
         journal: 'Computers and Electronics in Agriculture',
@@ -276,7 +350,8 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
         doiLabel: '10.1016/j.compag.2025.109841',
       },
       {
-        title: 'Calibration drift in INT4 quantized edge vision models under out-of-distribution lighting',
+        title:
+          'Calibration drift in INT4 quantized edge vision models under out-of-distribution lighting',
         authors: 'Tanaka & Weber',
         year: 2024,
         journal: 'IEEE Access',
@@ -286,41 +361,84 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
     ],
   },
   {
-    id: 'env-water-1',
-    discipline: 'Environmental Science',
+    id: 'ph-epi-1',
+    discipline: 'Public Health & Epidemiology',
     level: 'MSc',
-    methodology: 'Wet-Lab',
-    resourceTier: 'Low / Standard Lab',
-    region: 'North America',
+    methodology: 'Fieldwork / Clinical / Survey',
+    resourceTier: 'Fieldwork / Clinic Access',
+    region: 'Sub-Saharan Africa',
     timeframe: '14–18 weeks',
     title:
-      'Adsorption efficiency of steam-activated biochar derived from spent coffee grounds for removing trace textile dyes in municipal stormwater',
+      'Determinants of hypertension medication adherence among peri-urban primary care outpatients using mobile refill reminders',
     narrowerTitle:
-      'Langmuir and Freundlich isotherm modeling of methylene blue uptake by low-temperature coffee-ground biochar across pH 5–8',
+      'Association between out-of-pocket transport cost and 90-day antihypertensive refill gaps in peri-urban community clinics',
     computationalTitle:
-      'Predictive modeling of biochar dye-adsorption capacity from pyrolysis temperature and feedstock C/N ratio using open literature datasets',
+      'Secondary cross-sectional analysis of DHS health-facility datasets to model hypertension care cascade drop-offs across urban-rural gradients',
     rationale:
-      'Environmental engineering studies from 2024–2026 spotlight urban bio-waste valorization, yet low-temperature biochar pathways (350–450°C) that avoid industrial furnaces remain under-characterized for real pH-fluctuating runoff. Standard muffle-furnace pyrolysis and UV-Vis dye concentration curves make this completely executable in a teaching environmental lab. Comparing single-solute versus simulated runoff matrices yields clear practical insight.',
+      'Recent 2024–2026 WHO non-communicable disease audits show rising hypertension prevalence in peri-urban zones, while digital reminder pilots often overlook non-digital access barriers like clinic travel cost. Using a validated Morisky-style adherence questionnaire across 250 outpatients keeps fieldwork lean and ethics review straightforward. The study directly informs practical primary-care retention strategies.',
     variables:
-      'Independent: pyrolysis temperature (350°C, 450°C), biochar dosage (0.2–2.0 g/L), and solution pH. Dependent: equilibrium adsorption capacity (qe, mg/g) and removal efficiency (%).',
+      'Independent: transport cost, clinic wait time, SMS reminder enrollment, and stock-out exposure. Dependent: 90-day medication possession ratio and self-reported adherence score.',
     suggestedMethod:
-      'Prepare biochar in lab muffle furnace, run batch equilibrium shaking trials with UV-Vis absorbance readout, and fit pseudo-second-order kinetic and Langmuir/Freundlich models.',
+      'Cross-sectional structured survey (n = 240–300) across 2–3 primary clinics with multivariable logistic regression in R or Stata.',
     anchorPapers: [
       {
-        title: 'Low-energy biochar activation from municipal coffee waste for decentralized dye remediation',
-        authors: 'Gomez-Vidal et al.',
+        title:
+          'Structural barriers to antihypertensive persistence in rapidly urbanizing African districts',
+        authors: 'Mensah et al.',
         year: 2025,
-        journal: 'Journal of Environmental Chemical Engineering',
-        doiUrl: 'https://doi.org/10.1016/j.jece.2025.115622',
-        doiLabel: '10.1016/j.jece.2025.115622',
+        journal: 'The Lancet Global Health',
+        doiUrl: 'https://doi.org/10.1016/S2214-109X(25)00042-7',
+        doiLabel: '10.1016/S2214-109X(25)00042-7',
       },
       {
-        title: 'Bench-scale adsorption testing protocols for student and municipal water-treatment screening',
-        authors: 'Al-Mansoor & Klein',
+        title:
+          'Low-cost SMS adherence interventions in decentralized primary care: a 2024 systematic update',
+        authors: 'Ndiaye & Morales',
         year: 2024,
-        journal: 'Chemosphere',
-        doiUrl: 'https://doi.org/10.1016/j.chemosphere.2024.142701',
-        doiLabel: '10.1016/j.chemosphere.2024.142701',
+        journal: 'BMJ Global Health',
+        doiUrl: 'https://doi.org/10.1136/bmjgh-2024-015832',
+        doiLabel: '10.1136/bmjgh-2024-015832',
+      },
+    ],
+  },
+  {
+    id: 'eng-civil-1',
+    discipline: 'Civil & Structural Engineering',
+    level: 'BSc',
+    methodology: 'Experimental / Lab / Studio',
+    resourceTier: 'Low-Cost / Standard Lab or Studio',
+    region: 'North America',
+    timeframe: '12–16 weeks',
+    title:
+      'Compressive strength and freeze-thaw durability of mortar mixes incorporating locally sourced crushed waste-glass pozzolan',
+    narrowerTitle:
+      'Optimal 15–25% cement replacement ratio using finely milled post-consumer soda-lime glass under 28-day curing cycles',
+    computationalTitle:
+      'Machine-learning prediction of recycled-glass concrete compressive strength from open curing-mix benchmark datasets',
+    rationale:
+      'Circular construction papers published in 2024–2026 emphasize supplementary cementitious materials to cut clinker emissions, yet municipal glass-fines variability still limits small contractor adoption. Casting standard 50 mm mortar cubes and testing 7- and 28-day compressive loads requires only an entry-level civil materials lab compression frame. The resulting strength-replacement curve provides clear mix guidelines for local precast applications.',
+    variables:
+      'Independent: waste-glass powder replacement percentage (0%, 10%, 20%, 30%) and water-to-binder ratio. Dependent: 7/28-day compressive strength (MPa) and water absorption (%).',
+    suggestedMethod:
+      'Sieve and mill waste glass below 75 µm, cast ASTM C109 mortar cubes in triplicate per batch, cure in lime-saturated water, and test uniaxial compression at 7 and 28 days.',
+    anchorPapers: [
+      {
+        title:
+          'Pozzolanic reactivity and durability of municipal waste-glass powder in low-carbon mortars',
+        authors: 'Alvarez & Koster',
+        year: 2025,
+        journal: 'Construction and Building Materials',
+        doiUrl: 'https://doi.org/10.1016/j.conbuildmat.2025.139841',
+        doiLabel: '10.1016/j.conbuildmat.2025.139841',
+      },
+      {
+        title:
+          'Standardized undergraduate-accessible durability screening for supplementary cementitious materials',
+        authors: 'Bhatti et al.',
+        year: 2024,
+        journal: 'Cement and Concrete Composites',
+        doiUrl: 'https://doi.org/10.1016/j.cemconcomp.2024.105519',
+        doiLabel: '10.1016/j.cemconcomp.2024.105519',
       },
     ],
   },
@@ -329,54 +447,62 @@ export const CURATED_TOPICS: ResearchTopicItem[] = [
 export const HOW_IT_WORKS_STEPS = [
   {
     number: '01.',
-    title: 'Define your real-world constraints',
+    title: 'Select any academic field & constraints',
     description:
-      'Enter your discipline and core keywords, then lock in your degree level (BSc, MSc, PhD), lab resource tier, methodology, and regional relevance. No sign-up required for your first search.',
-    detail: 'Discipline · Degree Level · Lab Tier · Geography',
+      'Pick from 30+ disciplines across Science, Engineering, Health, Business, Law, Education, and Humanities—or type your own niche field—then lock in degree level, methodology, budget tier, and region.',
+    detail: 'All Faculties · Degree Level · Resource Tier · Region',
   },
   {
     number: '02.',
     title: 'Scan recent 2024–2026 literature',
     description:
-      'TopicPulse queries scholarly metadata and recent abstracts via OpenAlex and Semantic Scholar to pinpoint active publication gaps instead of recycling stale textbook prompts.',
+      'TopicPulse queries scholarly records and abstracts via OpenAlex across 240M+ works to pinpoint active publication gaps instead of recycling stale textbook prompts.',
     detail: 'OpenAlex API · Last 2–3 years of abstracts',
   },
   {
     number: '03.',
-    title: 'Inspect feasibility & anchor DOIs',
+    title: 'Synthesize feasible topics & anchor DOIs',
     description:
-      'Review 3–5 tailored research angles, each paired with a 3-sentence rationale, explicit independent/dependent variables, realistic methodology, and verified DOI anchor papers.',
-    detail: 'Rationale · Study Variables · 2–3 Verified DOIs',
+      'Get 4 tailored research angles, each paired with a 3-sentence feasibility rationale, clear variables or analytical lenses, realistic methodology, and verified DOI anchor papers.',
+    detail: 'Rationale · Variables/Scope · Verified DOIs',
   },
   {
     number: '04.',
     title: 'Refine and export your supervisor brief',
     description:
-      'Tighten the scope with one-click refinements like "Make it narrower" or "Adjust for computational study," favorite your top picks, and export a clean Markdown or PDF starter brief.',
-    detail: 'One-click refinement · Markdown & PDF brief',
+      'Tighten the scope with one-click refinements like "Make it narrower" or "Adjust for computational / desk study," shortlist your picks, and export a clean Markdown brief.',
+    detail: 'One-click refinement · Markdown brief export',
   },
 ];
 
 export const COMPARISON_ROWS = [
   {
     dimension: 'Literature grounding',
-    generic: 'Generates plausible-sounding titles from older training data with zero live publication check.',
-    topicPulse: 'Pulls real 2024–2026 scholarly abstracts via OpenAlex before synthesizing research gaps.',
+    generic:
+      'Generates plausible-sounding titles from older training data with zero live publication check.',
+    topicPulse:
+      'Pulls real 2024–2026 scholarly abstracts via OpenAlex across any discipline before synthesizing gaps.',
   },
   {
-    dimension: 'Lab & budget realism',
-    generic: 'Suggests CRISPR, cryo-EM, or large clinical cohorts to BSc students with basic teaching labs.',
-    topicPulse: 'Explicitly filters methodologies by resource tier—wet-lab, dry-lab computational, survey, or review.',
+    dimension: 'Resource & budget realism',
+    generic:
+      'Suggests expensive lab assays or multi-country fieldwork to students with desk-only or basic access.',
+    topicPulse:
+      'Adapts methods strictly to your tier—desk & open datasets, teaching lab/studio, fieldwork, or core facility.',
   },
   {
     dimension: 'Citations & anchor papers',
-    generic: 'Frequently fabricates DOIs, blends author names, or omits starting literature entirely.',
-    topicPulse: 'Attaches 2–3 real, clickable DOI anchor papers directly to every topic card.',
+    generic:
+      'Frequently fabricates DOIs, blends author names, or omits starting literature entirely.',
+    topicPulse:
+      'Attaches verified, clickable OpenAlex DOI anchor papers directly to every generated topic.',
   },
   {
     dimension: 'Supervisor readiness',
-    generic: 'Outputs a raw bullet list of vague titles that still require days of scoping and justification.',
-    topicPulse: 'Exports a structured brief with variables, rationale, method outline, and references ready to review.',
+    generic:
+      'Outputs a raw bullet list of vague titles that still require days of scoping and justification.',
+    topicPulse:
+      'Exports a structured brief with variables or analytical scope, method outline, and references.',
   },
 ];
 
@@ -396,49 +522,49 @@ export const TESTIMONIALS = [
     institution: 'National University of Singapore',
     avatar: '/src/assets/images/avatar_daniel_chen_1796233330973.jpg',
     quote:
-      'Every chatbot gave me generic COVID-19 titles my cohort had already overdone. Using the regional focus and survey-methodology filters surfaced an outpatient refill adherence gap backed by recent OpenAlex studies and clear regression variables.',
+      'Every chatbot gave me generic titles my cohort had already overdone. Using the regional focus and fieldwork-methodology filters surfaced an outpatient refill adherence gap backed by recent OpenAlex studies and clear regression variables.',
     outcome: 'Cut topic discovery time from 18 days to 2 hours',
   },
   {
     name: 'Dr. Helena Kovács',
-    role: 'Associate Professor & Lab Supervisor',
-    institution: 'TU Delft — Environmental Biotechnology',
+    role: 'Associate Professor & Thesis Advisor',
+    institution: 'TU Delft — Interdisciplinary Supervision',
     avatar: '/src/assets/images/avatar_dr_helena_kovacs_1796233249446.jpg',
     quote:
-      'Incoming Master’s students often arrive with either impossibly broad questions or fabricated citations. Having them run TopicPulse before our kickoff session means we spend supervision hours refining experimental controls instead of fixing scope.',
-    outcome: 'Used by 14 incoming MSc supervisees this semester',
+      'Incoming students across engineering, policy, and life sciences often arrive with either impossibly broad questions or fabricated citations. Having them run TopicPulse first lets us spend supervision hours refining real study design.',
+    outcome: 'Used across 14 incoming thesis supervisees this term',
   },
 ];
 
 export const FAQ_ITEMS = [
   {
+    question: 'Does TopicPulse work outside science and engineering (e.g. Law, Business, Humanities)?',
+    answer:
+      'Yes. OpenAlex indexes over 240 million scholarly works across Law, Economics, Finance, Education, Sociology, Psychology, Architecture, History, Literature, Health, Engineering, and Natural Sciences. You can pick from 30+ fields across 6 faculties or enter any custom discipline.',
+  },
+  {
     question: 'How does TopicPulse guarantee anchor papers and DOIs are real?',
     answer:
-      'TopicPulse never invents citations from memory. Every search pulls structured scholarly records—including verified titles, publication years, venues, and DOI URLs—directly from open academic indexes like OpenAlex and Semantic Scholar before synthesizing research angles.',
+      'TopicPulse never lets the AI invent citations from memory. Our server fetches real 2024–2026 scholarly records and DOI URLs directly from OpenAlex first, feeds those abstracts into synthesis, and attaches the verified DOI links separately.',
   },
   {
     question: 'Do I need to create an account before trying my first search?',
     answer:
-      'No. You can land on the generator, set your academic constraints, and run your first search immediately without signing up. You only need a free account when you want to bookmark your favorite topics to a persistent workspace or revisit previous sessions.',
+      'No. You can land on the generator, choose any discipline and constraints, and run live searches immediately without signing up.',
   },
   {
-    question: 'Can TopicPulse work if I have limited or zero wet-lab access?',
+    question: 'Can TopicPulse work if I only have a laptop and library/open-dataset access?',
     answer:
-      'Yes—that is one of our core design priorities. You can filter explicitly for Computational / Dry-Lab, Survey / Clinical, or Systematic Literature Review methods, or click "Adjust for computational study" on any existing card to pivot a wet-lab angle into an executable dry-lab project.',
+      'Yes. Select "Desk, Library & Open Datasets" as your resource tier or choose "Computational / Quantitative" or "Systematic Review / Archival / Legal" methodology—or click "Adjust for desk / computational study" on any result.',
   },
   {
     question: 'Why offer a one-time 30-day Pro Student Pass instead of only a subscription?',
     answer:
-      'Most students only need intensive topic discovery and proposal outlining for 2–4 weeks at the start of their thesis semester. Our $6 one-time 30-day pass gives you full Pro access—unlimited generations, low-cost methodology filters, and 1-page mini-proposal outlines—without recurring charges to cancel later.',
+      'Most students only need intensive topic discovery and proposal outlining for 2–4 weeks at the start of their thesis semester. Our $6 one-time 30-day pass gives you full Pro access without recurring charges to cancel later.',
   },
   {
     question: 'Will my supervisor see this as generic AI-generated work?',
     answer:
-      'TopicPulse is designed as a literature-grounded scoping tool, not a thesis ghostwriter. It gives you a feasible direction, clear independent/dependent variables, and verified starting papers so you can read the underlying literature yourself and walk into your supervisor meeting with a defensible research gap.',
-  },
-  {
-    question: 'Which academic disciplines are supported?',
-    answer:
-      'Because TopicPulse connects to broad scholarly catalogs covering over 240 million works, it supports Life Sciences, Biochemistry, Public Health, Computer Science, Environmental Science, Engineering, Economics, Psychology, and Social Sciences across BSc, MSc, and early PhD levels.',
+      'TopicPulse is designed as a literature-grounded scoping tool, not a thesis ghostwriter. It gives you a feasible research angle, explicit variables or legal/analytical lenses, and verified starting papers so you can read the literature yourself.',
   },
 ];

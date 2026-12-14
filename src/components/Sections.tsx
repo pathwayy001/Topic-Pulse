@@ -232,12 +232,12 @@ export function FeaturesSection() {
                 <Sliders className="w-5 h-5" aria-hidden="true" />
               </div>
               <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#0C1424] mb-3">
-                Constraint-Based Filter Engine
+                Constraint-Based Filter Engine Across All Faculties
               </h3>
               <p className="text-sm sm:text-base text-slate-600 leading-[1.65] max-w-xl">
-                Set your exact academic level (BSc, MSc, PhD), methodology (wet-lab, computational,
-                survey/clinical, or literature review), equipment tier, and regional relevance so
-                every generated angle fits your department’s real capacity.
+                Pick any discipline across Science, Engineering, Health, Business, Law, Education,
+                or Humanities—then set your degree level, study mode, resource tier, and region so
+                every generated angle fits your real schedule and budget.
               </p>
             </div>
             <div className="mt-8 pt-6 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-5 text-xs">
@@ -247,11 +247,11 @@ export function FeaturesSection() {
               </div>
               <div>
                 <p className="text-slate-400 mb-1">Study Mode</p>
-                <p className="font-semibold text-[#0C1424]">Wet-Lab & Dry-Lab</p>
+                <p className="font-semibold text-[#0C1424]">Lab, Field, Quant & Legal</p>
               </div>
               <div>
-                <p className="text-slate-400 mb-1">Budget Scope</p>
-                <p className="font-semibold text-[#0C1424]">Low-Cost Teaching Lab</p>
+                <p className="text-slate-400 mb-1">Resource Scope</p>
+                <p className="font-semibold text-[#0C1424]">Desk, Lab or Clinic</p>
               </div>
               <div>
                 <p className="text-slate-400 mb-1">Geography</p>

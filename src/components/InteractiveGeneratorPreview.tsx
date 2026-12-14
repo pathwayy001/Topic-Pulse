@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef } from 'react';
 import {
+  AlertCircle,
   ArrowUpRight,
   Bookmark,
   Check,
@@ -10,32 +11,18 @@ import {
 } from 'lucide-react';
 import {
   AcademicLevel,
-  AnchorPaper,
   CURATED_TOPICS,
-  DISCIPLINES,
+  CUSTOM_DISCIPLINE_VALUE,
+  DISCIPLINE_DEFAULT_KEYWORDS,
+  DISCIPLINE_GROUPS,
   MethodologyType,
   REGIONS,
   ResearchTopicItem,
   ResourceTier,
 } from '../data/landingContent';
+import { trackEvent } from '../utils/analytics';
 
 type RefinementMode = 'default' | 'narrower' | 'computational';
-
-interface OpenAlexWork {
-  display_name?: string;
-  publication_year?: number;
-  doi?: string;
-  primary_location?: {
-    source?: {
-      display_name?: string;
-    };
-  };
-  authorships?: Array<{
-    author?: {
-      display_name?: string;
-    };
-  }>;
-}
 
 function isSafeHttpUrl(url: string): boolean {
   try {
@@ -46,34 +33,54 @@ function isSafeHttpUrl(url: string): boolean {
   }
 }
 
-function formatOpenAlexAuthor(work: OpenAlexWork): string {
-  const first = work.authorships?.[0]?.author?.display_name;
-  if (!first) return 'Scholarly Consortium';
-  const parts = first.trim().split(/\s+/);
-  const surname = parts[parts.length - 1] ?? first;
-  return (work.authorships?.length ?? 0) > 1 ? `${surname} et al.` : surname;
-}
-
 export function InteractiveGeneratorPreview() {
   const [discipline, setDiscipline] = useState<string>('Biochemistry');
-  const [keywords, setKeywords] = useState<string>('phytomedicine & enzyme inhibition');
+  const [customField, setCustomField] = useState<string>('');
+  const [keywords, setKeywords] = useState<string>(DISCIPLINE_DEFAULT_KEYWORDS['Biochemistry']);
+  const [keywordsDirty, setKeywordsDirty] = useState<boolean>(false);
   const [level, setLevel] = useState<AcademicLevel>('BSc');
-  const [methodology, setMethodology] = useState<MethodologyType>('Wet-Lab');
-  const [resourceTier, setResourceTier] = useState<ResourceTier>('Low / Standard Lab');
+  const [methodology, setMethodology] = useState<MethodologyType>('Experimental / Lab / Studio');
+  const [resourceTier, setResourceTier] = useState<ResourceTier>(
+    'Low-Cost / Standard Lab or Studio'
+  );
   const [region, setRegion] = useState<string>('Sub-Saharan Africa');
 
   const [topics, setTopics] = useState<ResearchTopicItem[]>(
-    CURATED_TOPICS.filter((t) => t.discipline === 'Biochemistry')
+    CURATED_TOPICS.slice(0, 4)
   );
   const [selectedId, setSelectedId] = useState<string>(CURATED_TOPICS[0].id);
   const [refinements, setRefinements] = useState<Record<string, RefinementMode>>({});
   const [savedIds, setSavedIds] = useState<string[]>([CURATED_TOPICS[0].id]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [sourceNote, setSourceNote] = useState<string>(
-    'Grounded in recent 2024–2026 scholarly records'
+    'Sample across disciplines · Click Generate Topics for live 2024–2026 synthesis'
   );
   const [exportedId, setExportedId] = useState<string | null>(null);
   const inspectorRef = useRef<HTMLDivElement | null>(null);
+
+  const isCustomMode = discipline === CUSTOM_DISCIPLINE_VALUE;
+
+  const handleDisciplineChange = (nextDiscipline: string) => {
+    setDiscipline(nextDiscipline);
+    setErrorMsg(null);
+
+    if (!keywordsDirty) {
+      if (nextDiscipline === CUSTOM_DISCIPLINE_VALUE) {
+        setKeywords('');
+      } else {
+        setKeywords(
+          DISCIPLINE_DEFAULT_KEYWORDS[nextDiscipline] ??
+            `recent advances in ${nextDiscipline.toLowerCase()}`
+        );
+      }
+    }
+
+    const matchingSample = CURATED_TOPICS.find((t) => t.discipline === nextDiscipline);
+    if (matchingSample) {
+      setSelectedId(matchingSample.id);
+    }
+  };
 
   const handleSelectTopic = (id: string) => {
     setSelectedId(id);
@@ -108,97 +115,76 @@ export function InteractiveGeneratorPreview() {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsGenerating(true);
+    setErrorMsg(null);
 
-    const matchingBase = CURATED_TOPICS.filter((item) => item.discipline === discipline);
-    const pool = matchingBase.length > 0 ? matchingBase : CURATED_TOPICS.slice(0, 3);
-
-    const queryText = [discipline, keywords.trim()].filter(Boolean).join(' ').slice(0, 140);
-    let livePapers: AnchorPaper[] = [];
-
-    try {
-      const url = new URL('https://api.openalex.org/works');
-      url.searchParams.set('search', queryText);
-      url.searchParams.set('filter', 'publication_year:2024-2026,has_doi:true');
-      url.searchParams.set('per-page', '6');
-      url.searchParams.set('sort', 'cited_by_count:desc');
-
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 5000);
-      const response = await fetch(url.toString(), { signal: controller.signal });
-      window.clearTimeout(timeout);
-
-      if (response.ok) {
-        const payload = (await response.json()) as { results?: OpenAlexWork[] };
-        const works = payload.results ?? [];
-        livePapers = works
-          .filter((w) => w.display_name && w.doi && isSafeHttpUrl(w.doi))
-          .slice(0, 6)
-          .map((w) => {
-            const rawDoi = w.doi ?? '';
-            const cleanLabel = rawDoi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '');
-            return {
-              title: w.display_name ?? 'Untitled scholarly record',
-              authors: formatOpenAlexAuthor(w),
-              year: w.publication_year ?? 2025,
-              journal: w.primary_location?.source?.display_name ?? 'Peer-Reviewed Journal',
-              doiUrl: rawDoi,
-              doiLabel: cleanLabel,
-            };
-          });
-      }
-    } catch {
-      livePapers = [];
+    if (isCustomMode && !customField.trim()) {
+      setErrorMsg('Please enter your custom academic field of study before generating topics.');
+      return;
     }
 
-    const cleanKeywordFocus = keywords.trim() || `${discipline.toLowerCase()} mechanisms`;
+    setIsGenerating(true);
 
-    const synthesized: ResearchTopicItem[] = pool.map((base, idx) => {
-      const assignedPapers =
-        livePapers.length >= 2
-          ? livePapers.slice((idx * 2) % livePapers.length, (idx * 2) % livePapers.length + 2)
-          : base.anchorPapers;
+    try {
+      const response = await fetch('/api/generate-topics', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          discipline,
+          customField: isCustomMode ? customField.trim() : '',
+          keywords: keywords.trim(),
+          level,
+          methodology,
+          resourceTier,
+          region,
+        }),
+      });
 
-      const finalPapers = assignedPapers.length >= 2 ? assignedPapers : base.anchorPapers;
+      const data = (await response.json()) as {
+        topics?: ResearchTopicItem[];
+        sourceNote?: string;
+        error?: string;
+      };
 
-      const customSuffix =
-        idx === 0 &&
-        keywords.trim() &&
-        !base.title.toLowerCase().includes(keywords.trim().toLowerCase().slice(0, 10))
-          ? ` with emphasis on ${cleanKeywordFocus}`
-          : '';
+      if (!response.ok || !Array.isArray(data.topics) || data.topics.length === 0) {
+        setErrorMsg(
+          data.error ||
+            'Unable to generate topics right now. Please check your connection and try again.'
+        );
+        return;
+      }
 
-      return {
-        ...base,
-        id: `${base.id}-${Date.now()}-${idx}`,
+      setTopics(data.topics);
+      setSelectedId(data.topics[0].id);
+      setRefinements({});
+      setSourceNote(
+        data.sourceNote || 'Grounded in recent 2024–2026 scholarly records'
+      );
+
+      trackEvent('generate_topics', {
+        discipline: isCustomMode ? customField.trim() : discipline,
         level,
         methodology,
-        resourceTier,
-        region,
-        title: `${base.title}${customSuffix}`,
-        anchorPapers: finalPapers,
-      };
-    });
-
-    setTopics(synthesized);
-    setSelectedId(synthesized[0].id);
-    setRefinements({});
-    setSourceNote(
-      livePapers.length >= 2
-        ? `Live OpenAlex pull: matched ${livePapers.length} recent DOI records (2024–2026)`
-        : 'Grounded in curated 2024–2026 scholarly records'
-    );
-    setIsGenerating(false);
+      });
+    } catch {
+      setErrorMsg(
+        'Network error reaching the topic generator API. Please verify the server is running or try again shortly.'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleExportMarkdown = (topic: ResearchTopicItem) => {
     const title = getDisplayTitle(topic);
-    const refs = topic.anchorPapers
-      .map(
-        (paper, i) =>
-          `${i + 1}. ${paper.authors} (${paper.year}). *${paper.title}*. ${paper.journal}. DOI: ${paper.doiUrl}`
-      )
-      .join('\n');
+    const refs =
+      topic.anchorPapers.length > 0
+        ? topic.anchorPapers
+            .map(
+              (paper, i) =>
+                `${i + 1}. ${paper.authors} (${paper.year}). *${paper.title}*. ${paper.journal}. DOI: ${paper.doiUrl}`
+            )
+            .join('\n')
+        : 'Run a live search with keywords to attach specific OpenAlex DOI records.';
 
     const markdown = [
       `# Research Topic Brief — TopicPulse`,
@@ -209,7 +195,11 @@ export function InteractiveGeneratorPreview() {
       `## Student Constraints`,
       `- Discipline: ${topic.discipline}`,
       `- Academic Level: ${topic.level}`,
-      `- Methodology: ${activeRefinement === 'computational' ? 'Computational / Dry-Lab' : topic.methodology}`,
+      `- Methodology: ${
+        activeRefinement === 'computational'
+          ? 'Computational / Secondary-Data Study'
+          : topic.methodology
+      }`,
       `- Resource Tier: ${topic.resourceTier}`,
       `- Regional Focus: ${topic.region}`,
       `- Estimated Timeframe: ${topic.timeframe}`,
@@ -217,7 +207,7 @@ export function InteractiveGeneratorPreview() {
       `## Feasibility & Literature Rationale`,
       topic.rationale,
       ``,
-      `## Key Variables`,
+      `## Key Variables / Analytical Scope`,
       topic.variables,
       ``,
       `## Suggested Study Design`,
@@ -231,13 +221,14 @@ export function InteractiveGeneratorPreview() {
     const objectUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = `topicpulse-brief-${topic.discipline.toLowerCase().replace(/\s+/g, '-')}.md`;
+    link.download = `topicpulse-brief-${topic.discipline.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(objectUrl);
 
     setExportedId(topic.id);
+    trackEvent('export_brief', { discipline: topic.discipline, level: topic.level });
     window.setTimeout(() => setExportedId(null), 2400);
   };
 
@@ -250,12 +241,12 @@ export function InteractiveGeneratorPreview() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-10">
           <div className="max-w-2xl">
-            <p className="text-sm font-semibold text-blue-700 mb-2">Interactive Sandbox</p>
+            <p className="text-sm font-semibold text-blue-700 mb-2">Interactive Generator</p>
             <h2
               id="try-generator-heading"
               className="text-2xl sm:text-3xl lg:text-[2.25rem] font-semibold tracking-[-0.02em] leading-[1.15] text-[#0C1424] text-balance"
             >
-              Test the constraint engine before signing up
+              Generate topics across any academic discipline
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 tabular-figures">
@@ -268,29 +259,56 @@ export function InteractiveGeneratorPreview() {
           onSubmit={handleGenerate}
           className="rounded-2xl border border-slate-200/90 bg-[#F8F9FB] p-4 sm:p-6 lg:p-7 mb-7 sm:mb-8"
         >
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end">
-            <div className="md:col-span-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-end">
+            <div className={isCustomMode ? 'md:col-span-3' : 'md:col-span-4'}>
               <label
                 htmlFor="tp-discipline"
                 className="block text-xs font-semibold text-slate-700 mb-2"
               >
-                Broad Discipline
+                Field of Study
               </label>
               <select
                 id="tp-discipline"
                 value={discipline}
-                onChange={(e) => setDiscipline(e.target.value)}
+                onChange={(e) => handleDisciplineChange(e.target.value)}
                 className="tp-select h-11 text-sm"
               >
-                {DISCIPLINES.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
+                {DISCIPLINE_GROUPS.map((group) => (
+                  <optgroup key={group.faculty} label={group.faculty}>
+                    {group.fields.map((field) => (
+                      <option key={field} value={field}>
+                        {field}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
+                <optgroup label="Any Other Subject">
+                  <option value={CUSTOM_DISCIPLINE_VALUE}>Custom / Other Field...</option>
+                </optgroup>
               </select>
             </div>
 
-            <div className="md:col-span-5">
+            {isCustomMode && (
+              <div className="md:col-span-3">
+                <label
+                  htmlFor="tp-custom-field"
+                  className="block text-xs font-semibold text-slate-700 mb-2"
+                >
+                  Enter Your Discipline
+                </label>
+                <input
+                  id="tp-custom-field"
+                  type="text"
+                  value={customField}
+                  onChange={(e) => setCustomField(e.target.value)}
+                  maxLength={80}
+                  placeholder="e.g., Maritime Law, Music Therapy"
+                  className="tp-input"
+                />
+              </div>
+            )}
+
+            <div className={isCustomMode ? 'md:col-span-3' : 'md:col-span-5'}>
               <label
                 htmlFor="tp-keywords"
                 className="block text-xs font-semibold text-slate-700 mb-2"
@@ -306,15 +324,18 @@ export function InteractiveGeneratorPreview() {
                   id="tp-keywords"
                   type="text"
                   value={keywords}
-                  onChange={(e) => setKeywords(e.target.value)}
-                  maxLength={120}
-                  placeholder="e.g., phytomedicine & enzyme inhibition"
+                  onChange={(e) => {
+                    setKeywords(e.target.value);
+                    setKeywordsDirty(true);
+                  }}
+                  maxLength={140}
+                  placeholder="e.g., AI credit scoring, rural fintech, solar grids"
                   className="tp-input pl-10"
                 />
               </div>
             </div>
 
-            <div className="md:col-span-4">
+            <div className="md:col-span-3">
               <label
                 htmlFor="tp-region"
                 className="block text-xs font-semibold text-slate-700 mb-2"
@@ -377,12 +398,18 @@ export function InteractiveGeneratorPreview() {
                     id="tp-method"
                     value={methodology}
                     onChange={(e) => setMethodology(e.target.value as MethodologyType)}
-                    className="tp-select h-10 w-full sm:w-auto sm:min-w-[148px] text-xs font-medium text-slate-700 rounded-xl"
+                    className="tp-select h-10 w-full sm:w-auto sm:min-w-[200px] text-xs font-medium text-slate-700 rounded-xl"
                   >
-                    <option value="Wet-Lab">Wet-Lab</option>
-                    <option value="Computational">Computational</option>
-                    <option value="Survey / Clinical">Survey / Clinical</option>
-                    <option value="Literature Review">Literature Review</option>
+                    <option value="Experimental / Lab / Studio">Experimental / Lab / Studio</option>
+                    <option value="Computational / Quantitative">
+                      Computational / Quantitative
+                    </option>
+                    <option value="Fieldwork / Clinical / Survey">
+                      Fieldwork / Clinical / Survey
+                    </option>
+                    <option value="Systematic Review / Archival / Legal">
+                      Systematic Review / Archival / Legal
+                    </option>
                   </select>
                 </div>
 
@@ -395,11 +422,16 @@ export function InteractiveGeneratorPreview() {
                     id="tp-tier"
                     value={resourceTier}
                     onChange={(e) => setResourceTier(e.target.value as ResourceTier)}
-                    className="tp-select h-10 w-full sm:w-auto sm:min-w-[168px] text-xs font-medium text-slate-700 rounded-xl"
+                    className="tp-select h-10 w-full sm:w-auto sm:min-w-[210px] text-xs font-medium text-slate-700 rounded-xl"
                   >
-                    <option value="Low / Standard Lab">Low / Standard Lab</option>
-                    <option value="Computational Only">Computational Only</option>
-                    <option value="Core Facility Access">Core Facility Access</option>
+                    <option value="Desk, Library & Open Datasets">
+                      Desk, Library & Open Datasets
+                    </option>
+                    <option value="Low-Cost / Standard Lab or Studio">
+                      Low-Cost / Standard Lab or Studio
+                    </option>
+                    <option value="Fieldwork / Clinic Access">Fieldwork / Clinic Access</option>
+                    <option value="Core Facility / HPC Access">Core Facility / HPC Access</option>
                   </select>
                 </div>
               </div>
@@ -414,9 +446,19 @@ export function InteractiveGeneratorPreview() {
                 className={`w-4 h-4 ${isGenerating ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              {isGenerating ? 'Querying OpenAlex...' : 'Generate Topics'}
+              {isGenerating ? 'Synthesizing from OpenAlex...' : 'Generate Topics'}
             </button>
           </div>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/70 px-4 py-3 text-xs text-red-800"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
         </form>
 
         {/* Results Split View: Topic List + Detailed Feasibility Card */}
@@ -454,9 +496,9 @@ export function InteractiveGeneratorPreview() {
                         0{index + 1}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span>{topic.level}</span>
+                      <span className="font-medium text-slate-700">{topic.discipline}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{topic.resourceTier}</span>
+                      <span>{topic.level}</span>
                     </div>
                     <button
                       type="button"
@@ -503,7 +545,7 @@ export function InteractiveGeneratorPreview() {
                   <span aria-hidden="true">·</span>
                   <span>
                     {activeRefinement === 'computational'
-                      ? 'Computational Study'
+                      ? 'Desk / Computational Study'
                       : selectedTopic.methodology}
                   </span>
                   <span aria-hidden="true">·</span>
@@ -569,7 +611,7 @@ export function InteractiveGeneratorPreview() {
                 >
                   {activeRefinement === 'computational'
                     ? 'Restore Original Method'
-                    : 'Adjust for computational study'}
+                    : 'Adjust for desk / computational study'}
                 </button>
               </div>
 
@@ -584,7 +626,7 @@ export function InteractiveGeneratorPreview() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-slate-100">
                   <div>
                     <h4 className="text-xs font-semibold text-[#0C1424] mb-2 font-sans">
-                      Core Study Variables
+                      Core Variables / Analytical Scope
                     </h4>
                     <p className="text-slate-600 leading-[1.65]">{selectedTopic.variables}</p>
                   </div>
@@ -601,36 +643,43 @@ export function InteractiveGeneratorPreview() {
                   <h4 className="text-xs font-semibold text-[#0C1424] mb-3.5 font-sans">
                     Verified Anchor Papers (2024–2026)
                   </h4>
-                  <ul className="divide-y divide-slate-100">
-                    {selectedTopic.anchorPapers.map((paper, idx) => (
-                      <li
-                        key={`${paper.doiLabel}-${idx}`}
-                        className="py-3.5 first:pt-0 last:pb-0"
-                      >
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4">
-                          <div className="min-w-0">
-                            <p className="font-medium text-[#0C1424] leading-snug break-words">
-                              {paper.title}
-                            </p>
-                            <p className="text-xs text-slate-500 mt-1.5 tabular-figures break-words">
-                              {paper.authors} · {paper.year} · {paper.journal}
-                            </p>
+                  {selectedTopic.anchorPapers.length > 0 ? (
+                    <ul className="divide-y divide-slate-100">
+                      {selectedTopic.anchorPapers.map((paper, idx) => (
+                        <li
+                          key={`${paper.doiLabel}-${idx}`}
+                          className="py-3.5 first:pt-0 last:pb-0"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-4">
+                            <div className="min-w-0">
+                              <p className="font-medium text-[#0C1424] leading-snug break-words">
+                                {paper.title}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1.5 tabular-figures break-words">
+                                {paper.authors} · {paper.year} · {paper.journal}
+                              </p>
+                            </div>
+                            {isSafeHttpUrl(paper.doiUrl) && (
+                              <a
+                                href={paper.doiUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 font-mono text-xs font-medium text-blue-700 hover:text-blue-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 mt-0.5"
+                              >
+                                DOI
+                                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                              </a>
+                            )}
                           </div>
-                          {isSafeHttpUrl(paper.doiUrl) && (
-                            <a
-                              href={paper.doiUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-mono text-xs font-medium text-blue-700 hover:text-blue-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 mt-0.5"
-                            >
-                              DOI
-                              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                            </a>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      No direct OpenAlex DOI matches were returned for this query. Try broader
+                      keywords to attach anchor papers.
+                    </p>
+                  )}
                 </div>
               </div>
             </div>
