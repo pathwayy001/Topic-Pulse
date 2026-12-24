@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 export type AcademicLevel = 'BSc' | 'MSc' | 'PhD';
 
@@ -185,6 +185,244 @@ export class TopicGenerationError extends Error {
   }
 }
 
+interface ModelAttemptConfig {
+  model: string;
+  thinkingLevel: 'minimal' | 'low';
+}
+
+const GEMINI_MODEL_FALLBACK_CHAIN: ReadonlyArray<ModelAttemptConfig> = [
+  { model: 'gemini-helium', thinkingLevel: 'low' },
+  { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal' },
+  { model: 'gemini-4-hydrogen', thinkingLevel: 'low' },
+];
+
+interface ParsedUpstreamError {
+  status?: number;
+  code?: string;
+  message: string;
+}
+
+function parseUpstreamError(err: unknown): ParsedUpstreamError {
+  const rawMessage = err instanceof Error ? err.message : String(err ?? 'Unknown upstream error');
+  const statusFromProp =
+    typeof (err as { status?: unknown })?.status === 'number'
+      ? ((err as { status: number }).status)
+      : undefined;
+
+  let extractedMessage = rawMessage;
+  let extractedCode: string | undefined;
+  let extractedStatus = statusFromProp;
+
+  // Unwrap nested JSON error bodies returned by Google APIs so users never see raw JSON blobs
+  const jsonMatch = rawMessage.match(/\{[\s\S]*\}/);
+  if (jsonMatch) {
+    try {
+      const parsed = JSON.parse(jsonMatch[0]) as {
+        error?: { code?: number; message?: string; status?: string };
+        message?: string;
+        status?: string;
+      };
+      if (parsed.error?.message) {
+        extractedMessage = parsed.error.message;
+      } else if (parsed.message) {
+        extractedMessage = parsed.message;
+      }
+      if (typeof parsed.error?.code === 'number') {
+        extractedStatus = extractedStatus ?? parsed.error.code;
+      }
+      if (typeof parsed.error?.status === 'string') {
+        extractedCode = parsed.error.status;
+      } else if (typeof parsed.status === 'string') {
+        extractedCode = parsed.status;
+      }
+    } catch {
+      // Keep rawMessage when JSON snippet isn't valid JSON
+    }
+  }
+
+  if (!extractedStatus) {
+    const codeMatch = rawMessage.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
+    if (codeMatch) {
+      extractedStatus = Number(codeMatch[1]);
+    }
+  }
+
+  return {
+    status: extractedStatus,
+    code: extractedCode,
+    message: extractedMessage.replace(/\s+/g, ' ').trim().slice(0, 260),
+  };
+}
+
+function isApiKeyError(parsed: ParsedUpstreamError): boolean {
+  const upper = `${parsed.code ?? ''} ${parsed.message}`.toUpperCase();
+  return (
+    parsed.status === 401 ||
+    parsed.status === 403 ||
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('PERMISSION_DENIED') ||
+    upper.includes('UNAUTHENTICATED') ||
+    upper.includes('INVALID API KEY')
+  );
+}
+
+function isHighDemandOrUnavailable(parsed: ParsedUpstreamError): boolean {
+  const lower = `${parsed.code ?? ''} ${parsed.message}`.toLowerCase();
+  return (
+    parsed.status === 503 ||
+    lower.includes('unavailable') ||
+    lower.includes('high demand') ||
+    lower.includes('overloaded') ||
+    lower.includes('capacity')
+  );
+}
+
+function isQuotaOrRateLimit(parsed: ParsedUpstreamError): boolean {
+  const lower = `${parsed.code ?? ''} ${parsed.message}`.toLowerCase();
+  return (
+    parsed.status === 429 ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit')
+  );
+}
+
+function isTransientNetworkOrServerError(parsed: ParsedUpstreamError): boolean {
+  const lower = `${parsed.code ?? ''} ${parsed.message}`.toLowerCase();
+  return (
+    parsed.status === 500 ||
+    parsed.status === 502 ||
+    parsed.status === 504 ||
+    lower.includes('deadline_exceeded') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('aborted') ||
+    lower.includes('fetch failed') ||
+    lower.includes('econnreset') ||
+    lower.includes('etimedout') ||
+    lower.includes('internal')
+  );
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function createGeminiClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      timeout: 22000,
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
+
+async function callStructuredGemini(params: {
+  apiKey: string;
+  systemInstruction: string;
+  prompt: string;
+  schema: Record<string, unknown>;
+  actionLabel: string;
+}): Promise<string> {
+  const ai = createGeminiClient(params.apiKey);
+  let lastError: ParsedUpstreamError | null = null;
+  let sawHighDemand = false;
+  let sawQuota = false;
+
+  for (const candidate of GEMINI_MODEL_FALLBACK_CHAIN) {
+    const maxAttemptsForModel = 2;
+
+    for (let attempt = 1; attempt <= maxAttemptsForModel; attempt++) {
+      try {
+        const interaction = await ai.interactions.create({
+          model: candidate.model,
+          input: params.prompt,
+          system_instruction: params.systemInstruction,
+          store: false,
+          generation_config: {
+            thinking_level: candidate.thinkingLevel,
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: params.schema,
+          },
+        });
+
+        const text = interaction.output_text?.trim();
+        if (text) {
+          return text;
+        }
+        lastError = {
+          status: 502,
+          message: `${candidate.model} returned an empty response.`,
+        };
+        break;
+      } catch (err) {
+        const parsed = parseUpstreamError(err);
+        lastError = parsed;
+
+        // Invalid or unauthorized API key: fail fast without wasting time on fallbacks
+        if (isApiKeyError(parsed)) {
+          throw new TopicGenerationError(
+            'Your GEMINI_API_KEY was rejected or lacks permission. Check it in Vercel Project Settings → Environment Variables (or Settings → Secrets in AI Studio), then redeploy.',
+            403
+          );
+        }
+
+        // Immediately switch to the next healthy model on 503 high demand or 404 model unavailable
+        if (isHighDemandOrUnavailable(parsed)) {
+          sawHighDemand = true;
+          break;
+        }
+        if (parsed.status === 404) {
+          break;
+        }
+
+        if (isQuotaOrRateLimit(parsed)) {
+          sawQuota = true;
+          if (attempt < maxAttemptsForModel) {
+            await delay(500 + Math.floor(Math.random() * 400));
+            continue;
+          }
+          break;
+        }
+
+        if (isTransientNetworkOrServerError(parsed) && attempt < maxAttemptsForModel) {
+          await delay(450 + Math.floor(Math.random() * 350));
+          continue;
+        }
+
+        // Try the next model in the fallback chain for any other model-scoped error
+        break;
+      }
+    }
+  }
+
+  if (sawHighDemand) {
+    throw new TopicGenerationError(
+      `Gemini is temporarily experiencing high demand across all backup models. Please wait a few seconds and click Try Again to ${params.actionLabel}.`,
+      503
+    );
+  }
+
+  if (sawQuota) {
+    throw new TopicGenerationError(
+      'Your Gemini API rate limit or quota was reached. Please wait a moment and try again, or switch to a billing-enabled API key in Settings → Secrets / Vercel Environment Variables.',
+      429
+    );
+  }
+
+  const detail = lastError?.message ? ` (${lastError.message})` : '';
+  throw new TopicGenerationError(
+    `Unable to ${params.actionLabel} right now${detail}. Please try again shortly.`,
+    502
+  );
+}
+
 export async function generateTopicsFromRequest(
   rawInput: Partial<TopicGenerationInput>
 ): Promise<TopicGenerationResult> {
@@ -228,15 +466,6 @@ export async function generateTopicsFromRequest(
           .join('\n\n')
       : `No direct OpenAlex hits returned for "${searchQuery}". Ground topics in current 2024–2026 scholarly debates in ${activeDiscipline}.`;
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
   const systemInstruction = `You are an experienced academic research advisor across all university faculties (STEM, Health & Medicine, Business & Economics, Law & Policy, Social Sciences, Education, Arts & Humanities, and Agriculture).
 Generate exactly 4 distinct, contemporary, non-generic research project topics tailored strictly to the student's discipline, degree level, methodology, resource tier, and regional focus.
 Rules:
@@ -258,78 +487,61 @@ ${literatureContext}
 
 Generate 4 distinct, feasible research topics with narrower and computational/desk-study variants.`;
 
-  let responseText: string | undefined;
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              title: {
-                type: Type.STRING,
-                description: 'A specific, contemporary research title scoped to the student constraints.',
-              },
-              narrowerTitle: {
-                type: Type.STRING,
-                description: 'A tighter, narrower-scope variation of the same topic for quick pivoting.',
-              },
-              computationalTitle: {
-                type: Type.STRING,
-                description:
-                  'A desk-research, secondary-data, or computational variation requiring zero lab/field budget.',
-              },
-              rationale: {
-                type: Type.STRING,
-                description:
-                  'Exactly 3 sentences covering 2024-2026 timeliness, resource feasibility, and contribution.',
-              },
-              variables: {
-                type: Type.STRING,
-                description:
-                  'Core independent/dependent variables, or analytical dimensions/primary corpus for humanities/law.',
-              },
-              suggestedMethod: {
-                type: Type.STRING,
-                description:
-                  'Practical, step-by-step methodology feasible under the selected resource tier.',
-              },
-              timeframe: {
-                type: Type.STRING,
-                description: 'Realistic completion timeframe, e.g. "12–16 weeks".',
-              },
-            },
-            required: [
-              'title',
-              'narrowerTitle',
-              'computationalTitle',
-              'rationale',
-              'variables',
-              'suggestedMethod',
-              'timeframe',
-            ],
+  const responseText = await callStructuredGemini({
+    apiKey,
+    systemInstruction,
+    prompt,
+    actionLabel: 'synthesize topics',
+    schema: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description: 'A specific, contemporary research title scoped to the student constraints.',
+          },
+          narrowerTitle: {
+            type: 'string',
+            description: 'A tighter, narrower-scope variation of the same topic for quick pivoting.',
+          },
+          computationalTitle: {
+            type: 'string',
+            description:
+              'A desk-research, secondary-data, or computational variation requiring zero lab/field budget.',
+          },
+          rationale: {
+            type: 'string',
+            description:
+              'Exactly 3 sentences covering 2024-2026 timeliness, resource feasibility, and contribution.',
+          },
+          variables: {
+            type: 'string',
+            description:
+              'Core independent/dependent variables, or analytical dimensions/primary corpus for humanities/law.',
+          },
+          suggestedMethod: {
+            type: 'string',
+            description:
+              'Practical, step-by-step methodology feasible under the selected resource tier.',
+          },
+          timeframe: {
+            type: 'string',
+            description: 'Realistic completion timeframe, e.g. "12–16 weeks".',
           },
         },
+        required: [
+          'title',
+          'narrowerTitle',
+          'computationalTitle',
+          'rationale',
+          'variables',
+          'suggestedMethod',
+          'timeframe',
+        ],
       },
-    });
-    responseText = response.text;
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Upstream topic synthesis request failed.';
-    throw new TopicGenerationError(
-      `Unable to synthesize topics right now (${message}). Please try again shortly.`,
-      502
-    );
-  }
-
-  if (!responseText) {
-    throw new TopicGenerationError('Topic synthesis returned an empty response.', 502);
-  }
+    },
+  });
 
   let parsed: GeminiSynthesizedTopic[] = [];
   try {
@@ -499,15 +711,6 @@ export async function draftOutlineFromRequest(
     );
   }
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
   const anchorSummary =
     safeAnchorPapers.length > 0
       ? safeAnchorPapers
@@ -538,107 +741,90 @@ ${suggestedMethod ? `- Suggested Methodology: ${suggestedMethod}` : ''}
 Attached Verified Anchor Papers:
 ${anchorSummary}`;
 
-  let responseText: string | undefined;
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            executiveSummary: {
-              type: Type.STRING,
-              description: '2–3 sentence overview summarizing the logical arc and feasibility of the study.',
-            },
-            problemStatement: {
-              type: Type.STRING,
-              description: 'Concise 2–3 sentence problem and literature gap statement.',
-            },
-            aim: {
-              type: Type.STRING,
-              description: 'One clear overarching research aim.',
-            },
-            objectives: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '3–4 sequential, measurable research objectives.',
-            },
-            researchQuestions: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2–3 focused research questions or testable hypotheses.',
-            },
-            sections: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  heading: {
-                    type: Type.STRING,
-                    description: 'Logical chapter or section heading adapted to the discipline.',
-                  },
-                  purpose: {
-                    type: Type.STRING,
-                    description: 'One sentence explaining this section’s role in the argument.',
-                  },
-                  keyPoints: {
-                    type: Type.ARRAY,
-                    items: { type: Type.STRING },
-                    description: '3–4 concrete sub-points or tasks to write in this section.',
-                  },
-                  estimatedWeeks: {
-                    type: Type.STRING,
-                    description: 'Realistic schedule window, e.g., "Weeks 1–2".',
-                  },
-                },
-                required: ['heading', 'purpose', 'keyPoints', 'estimatedWeeks'],
+  const responseText = await callStructuredGemini({
+    apiKey,
+    systemInstruction,
+    prompt,
+    actionLabel: 'draft this outline',
+    schema: {
+      type: 'object',
+      properties: {
+        executiveSummary: {
+          type: 'string',
+          description: '2–3 sentence overview summarizing the logical arc and feasibility of the study.',
+        },
+        problemStatement: {
+          type: 'string',
+          description: 'Concise 2–3 sentence problem and literature gap statement.',
+        },
+        aim: {
+          type: 'string',
+          description: 'One clear overarching research aim.',
+        },
+        objectives: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '3–4 sequential, measurable research objectives.',
+        },
+        researchQuestions: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '2–3 focused research questions or testable hypotheses.',
+        },
+        sections: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              heading: {
+                type: 'string',
+                description: 'Logical chapter or section heading adapted to the discipline.',
               },
-              description: '5–6 logically ordered sections from Introduction to Conclusion/Contribution.',
+              purpose: {
+                type: 'string',
+                description: 'One sentence explaining this section’s role in the argument.',
+              },
+              keyPoints: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '3–4 concrete sub-points or tasks to write in this section.',
+              },
+              estimatedWeeks: {
+                type: 'string',
+                description: 'Realistic schedule window, e.g., "Weeks 1–2".',
+              },
             },
-            methodologySnapshot: {
-              type: Type.STRING,
-              description: 'Practical execution summary aligned with the student resource tier.',
-            },
-            risksAndMitigations: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '2–3 likely practical constraints paired with concrete mitigations.',
-            },
-            expectedContribution: {
-              type: Type.STRING,
-              description: '1–2 sentences summarizing academic or applied contribution.',
-            },
+            required: ['heading', 'purpose', 'keyPoints', 'estimatedWeeks'],
           },
-          required: [
-            'executiveSummary',
-            'problemStatement',
-            'aim',
-            'objectives',
-            'researchQuestions',
-            'sections',
-            'methodologySnapshot',
-            'risksAndMitigations',
-            'expectedContribution',
-          ],
+          description: '5–6 logically ordered sections from Introduction to Conclusion/Contribution.',
+        },
+        methodologySnapshot: {
+          type: 'string',
+          description: 'Practical execution summary aligned with the student resource tier.',
+        },
+        risksAndMitigations: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '2–3 likely practical constraints paired with concrete mitigations.',
+        },
+        expectedContribution: {
+          type: 'string',
+          description: '1–2 sentences summarizing academic or applied contribution.',
         },
       },
-    });
-    responseText = response.text;
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'Upstream outline drafting request failed.';
-    throw new TopicGenerationError(
-      `Unable to draft outline right now (${message}). Please try again shortly.`,
-      502
-    );
-  }
-
-  if (!responseText) {
-    throw new TopicGenerationError('Outline drafting returned an empty response.', 502);
-  }
+      required: [
+        'executiveSummary',
+        'problemStatement',
+        'aim',
+        'objectives',
+        'researchQuestions',
+        'sections',
+        'methodologySnapshot',
+        'risksAndMitigations',
+        'expectedContribution',
+      ],
+    },
+  });
 
   let parsed: Partial<GeminiOutlineDraft>;
   try {
