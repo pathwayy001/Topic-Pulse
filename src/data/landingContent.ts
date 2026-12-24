@@ -468,10 +468,10 @@ export const HOW_IT_WORKS_STEPS = [
   },
   {
     number: '04.',
-    title: 'Refine and export your supervisor brief',
+    title: 'Draft a logical outline & export brief',
     description:
-      'Tighten the scope with one-click refinements like "Make it narrower" or "Adjust for computational / desk study," shortlist your picks, and export a clean Markdown brief.',
-    detail: 'One-click refinement · Markdown brief export',
+      'Tighten the scope with one-click refinements, generate a chapter-by-chapter logical research outline tailored to your timeframe, and export a clean Markdown brief for your supervisor.',
+    detail: 'Scope refinement · Logical outline · Markdown export',
   },
 ];
 

@@ -5,6 +5,7 @@ import {
   Bookmark,
   Check,
   Download,
+  ListOrdered,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -21,6 +22,11 @@ import {
   ResourceTier,
 } from '../data/landingContent';
 import { trackEvent } from '../utils/analytics';
+import {
+  formatOutlineMarkdown,
+  ResearchOutline,
+  ResearchOutlinePanel,
+} from './ResearchOutlinePanel';
 
 type RefinementMode = 'default' | 'narrower' | 'computational';
 
@@ -57,7 +63,13 @@ export function InteractiveGeneratorPreview() {
     'Sample across disciplines · Click Generate Topics for live 2024–2026 synthesis'
   );
   const [exportedId, setExportedId] = useState<string | null>(null);
+  const [outlines, setOutlines] = useState<Record<string, ResearchOutline>>({});
+  const [outlineLoadingKey, setOutlineLoadingKey] = useState<string | null>(null);
+  const [outlineErrors, setOutlineErrors] = useState<Record<string, string>>({});
+  const [copiedOutlineKey, setCopiedOutlineKey] = useState<string | null>(null);
+  const [hiddenOutlineKeys, setHiddenOutlineKeys] = useState<Record<string, boolean>>({});
   const inspectorRef = useRef<HTMLDivElement | null>(null);
+  const outlineSectionRef = useRef<HTMLDivElement | null>(null);
 
   const isCustomMode = discipline === CUSTOM_DISCIPLINE_VALUE;
 
@@ -99,6 +111,18 @@ export function InteractiveGeneratorPreview() {
   const activeRefinement: RefinementMode = selectedTopic
     ? refinements[selectedTopic.id] ?? 'default'
     : 'default';
+
+  const activeOutlineKey = selectedTopic
+    ? `${selectedTopic.id}:${activeRefinement}`
+    : '';
+  const activeOutline = activeOutlineKey ? outlines[activeOutlineKey] ?? null : null;
+  const activeOutlineError = activeOutlineKey ? outlineErrors[activeOutlineKey] ?? null : null;
+  const isDraftingActiveOutline = Boolean(
+    activeOutlineKey && outlineLoadingKey === activeOutlineKey
+  );
+  const isActiveOutlineHidden = Boolean(
+    activeOutlineKey && hiddenOutlineKeys[activeOutlineKey]
+  );
 
   const getDisplayTitle = (topic: ResearchTopicItem) => {
     const mode = refinements[topic.id] ?? 'default';
@@ -156,6 +180,9 @@ export function InteractiveGeneratorPreview() {
       setTopics(data.topics);
       setSelectedId(data.topics[0].id);
       setRefinements({});
+      setOutlines({});
+      setOutlineErrors({});
+      setHiddenOutlineKeys({});
       setSourceNote(
         data.sourceNote || 'Grounded in recent 2024–2026 scholarly records'
       );
@@ -174,7 +201,130 @@ export function InteractiveGeneratorPreview() {
     }
   };
 
+  const triggerMarkdownDownload = (filename: string, content: string) => {
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
+  };
+
+  const handleDraftOutline = async (topic: ResearchTopicItem) => {
+    const mode = refinements[topic.id] ?? 'default';
+    const key = `${topic.id}:${mode}`;
+    const activeTitle = getDisplayTitle(topic);
+    const activeMethodology =
+      mode === 'computational' ? 'Computational / Secondary-Data Study' : topic.methodology;
+
+    setHiddenOutlineKeys((prev) => ({ ...prev, [key]: false }));
+    setOutlineErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setOutlineLoadingKey(key);
+
+    window.requestAnimationFrame(() => {
+      outlineSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    try {
+      const response = await fetch('/api/draft-outline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: activeTitle,
+          discipline: topic.discipline,
+          level: topic.level,
+          methodology: activeMethodology,
+          resourceTier: topic.resourceTier,
+          region: topic.region,
+          timeframe: topic.timeframe,
+          rationale: topic.rationale,
+          variables: topic.variables,
+          suggestedMethod: topic.suggestedMethod,
+          anchorPapers: topic.anchorPapers,
+        }),
+      });
+
+      const data = (await response.json()) as {
+        outline?: ResearchOutline;
+        error?: string;
+      };
+
+      if (!response.ok || !data.outline) {
+        setOutlineErrors((prev) => ({
+          ...prev,
+          [key]:
+            data.error ||
+            'Unable to draft a logical outline right now. Please try again shortly.',
+        }));
+        return;
+      }
+
+      setOutlines((prev) => ({ ...prev, [key]: data.outline! }));
+      trackEvent('draft_outline', {
+        discipline: topic.discipline,
+        level: topic.level,
+        mode,
+      });
+
+      window.requestAnimationFrame(() => {
+        outlineSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    } catch {
+      setOutlineErrors((prev) => ({
+        ...prev,
+        [key]:
+          'Network error reaching the outline generator API. Please verify the server is running or try again shortly.',
+      }));
+    } finally {
+      setOutlineLoadingKey((current) => (current === key ? null : current));
+    }
+  };
+
+  const handleCopyOutline = async (outline: ResearchOutline, key: string) => {
+    const markdown = formatOutlineMarkdown(outline);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(markdown);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = markdown;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        textarea.remove();
+      }
+      setCopiedOutlineKey(key);
+      trackEvent('copy_outline', { discipline: outline.discipline, level: outline.level });
+      window.setTimeout(() => {
+        setCopiedOutlineKey((current) => (current === key ? null : current));
+      }, 2200);
+    } catch {
+      // Fallback silently if clipboard access is blocked in iframe
+    }
+  };
+
+  const handleDownloadOutline = (outline: ResearchOutline) => {
+    const slug = outline.discipline.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    triggerMarkdownDownload(
+      `topicpulse-outline-${slug}.md`,
+      formatOutlineMarkdown(outline)
+    );
+    trackEvent('export_outline', { discipline: outline.discipline, level: outline.level });
+  };
+
   const handleExportMarkdown = (topic: ResearchTopicItem) => {
+    const mode = refinements[topic.id] ?? 'default';
+    const outline = outlines[`${topic.id}:${mode}`];
     const title = getDisplayTitle(topic);
     const refs =
       topic.anchorPapers.length > 0
@@ -186,7 +336,7 @@ export function InteractiveGeneratorPreview() {
             .join('\n')
         : 'Run a live search with keywords to attach specific OpenAlex DOI records.';
 
-    const markdown = [
+    const briefParts = [
       `# Research Topic Brief — TopicPulse`,
       ``,
       `## Proposed Title`,
@@ -196,7 +346,7 @@ export function InteractiveGeneratorPreview() {
       `- Discipline: ${topic.discipline}`,
       `- Academic Level: ${topic.level}`,
       `- Methodology: ${
-        activeRefinement === 'computational'
+        mode === 'computational'
           ? 'Computational / Secondary-Data Study'
           : topic.methodology
       }`,
@@ -215,20 +365,21 @@ export function InteractiveGeneratorPreview() {
       ``,
       `## Verified Anchor Papers (2024–2026)`,
       refs,
-    ].join('\n');
+    ];
 
-    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = `topicpulse-brief-${topic.discipline.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(objectUrl);
+    if (outline) {
+      briefParts.push(``, `---`, ``, formatOutlineMarkdown(outline));
+    }
+
+    const slug = topic.discipline.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    triggerMarkdownDownload(`topicpulse-brief-${slug}.md`, briefParts.join('\n'));
 
     setExportedId(topic.id);
-    trackEvent('export_brief', { discipline: topic.discipline, level: topic.level });
+    trackEvent('export_brief', {
+      discipline: topic.discipline,
+      level: topic.level,
+      includes_outline: Boolean(outline),
+    });
     window.setTimeout(() => setExportedId(null), 2400);
   };
 
@@ -613,6 +764,43 @@ export function InteractiveGeneratorPreview() {
                     ? 'Restore Original Method'
                     : 'Adjust for desk / computational study'}
                 </button>
+                <button
+                  type="button"
+                  disabled={isDraftingActiveOutline}
+                  onClick={() => {
+                    if (activeOutline && isActiveOutlineHidden) {
+                      setHiddenOutlineKeys((prev) => ({
+                        ...prev,
+                        [activeOutlineKey]: false,
+                      }));
+                      window.requestAnimationFrame(() => {
+                        outlineSectionRef.current?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'start',
+                        });
+                      });
+                    } else {
+                      handleDraftOutline(selectedTopic);
+                    }
+                  }}
+                  className="tp-btn-primary px-4 py-2 rounded-lg text-xs"
+                >
+                  {isDraftingActiveOutline ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      Drafting Outline…
+                    </>
+                  ) : (
+                    <>
+                      <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
+                      {activeOutline
+                        ? isActiveOutlineHidden
+                          ? 'Show Logical Outline'
+                          : 'Refresh Logical Outline'
+                        : 'Draft Logical Outline'}
+                    </>
+                  )}
+                </button>
               </div>
 
               <div className="space-y-6 text-sm leading-[1.68] text-slate-600">
@@ -679,6 +867,40 @@ export function InteractiveGeneratorPreview() {
                       No direct OpenAlex DOI matches were returned for this query. Try broader
                       keywords to attach anchor papers.
                     </p>
+                  )}
+                </div>
+
+                {/* Logical Research Outline Section */}
+                <div ref={outlineSectionRef} className="scroll-mt-24">
+                  {!isActiveOutlineHidden && (
+                    <ResearchOutlinePanel
+                      outline={activeOutline}
+                      isLoading={isDraftingActiveOutline}
+                      error={activeOutlineError}
+                      isCopied={Boolean(
+                        activeOutlineKey && copiedOutlineKey === activeOutlineKey
+                      )}
+                      onRegenerate={() => handleDraftOutline(selectedTopic)}
+                      onCopy={() => {
+                        if (activeOutline && activeOutlineKey) {
+                          handleCopyOutline(activeOutline, activeOutlineKey);
+                        }
+                      }}
+                      onDownloadMarkdown={() => {
+                        if (activeOutline) {
+                          handleDownloadOutline(activeOutline);
+                        }
+                      }}
+                      onClose={
+                        activeOutline
+                          ? () =>
+                              setHiddenOutlineKeys((prev) => ({
+                                ...prev,
+                                [activeOutlineKey]: true,
+                              }))
+                          : undefined
+                      }
+                    />
                   )}
                 </div>
               </div>

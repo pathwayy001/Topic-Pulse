@@ -201,10 +201,10 @@ export async function generateTopicsFromRequest(
     sanitizeText(rawInput.resourceTier, 80) || 'Desk, Library & Open Datasets';
   const region = sanitizeText(rawInput.region, 80) || 'Global';
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
     throw new TopicGenerationError(
-      'GEMINI_API_KEY is not configured on the server. Add it in Settings > Secrets (or your hosting environment variables) to enable live synthesis across all disciplines.',
+      'GEMINI_API_KEY is not active on this deployment. Add it in Vercel Project Settings → Environment Variables (Production), or Settings → Secrets in AI Studio, then redeploy.',
       503
     );
   }
@@ -387,3 +387,299 @@ Generate 4 distinct, feasible research topics with narrower and computational/de
     matchedWorksCount: papersPool.length,
   };
 }
+
+export interface OutlineGenerationInput {
+  title: string;
+  discipline: string;
+  level: AcademicLevel;
+  methodology: string;
+  resourceTier: string;
+  region: string;
+  timeframe?: string;
+  rationale?: string;
+  variables?: string;
+  suggestedMethod?: string;
+  anchorPapers?: ServerAnchorPaper[];
+}
+
+export interface OutlineSection {
+  heading: string;
+  purpose: string;
+  keyPoints: string[];
+  estimatedWeeks: string;
+}
+
+export interface ResearchOutlineResult {
+  workingTitle: string;
+  discipline: string;
+  level: AcademicLevel;
+  methodology: string;
+  resourceTier: string;
+  timeframe: string;
+  executiveSummary: string;
+  problemStatement: string;
+  aim: string;
+  objectives: string[];
+  researchQuestions: string[];
+  sections: OutlineSection[];
+  methodologySnapshot: string;
+  risksAndMitigations: string[];
+  expectedContribution: string;
+  anchorPapers: ServerAnchorPaper[];
+}
+
+interface GeminiOutlineDraft {
+  executiveSummary: string;
+  problemStatement: string;
+  aim: string;
+  objectives: string[];
+  researchQuestions: string[];
+  sections: Array<{
+    heading: string;
+    purpose: string;
+    keyPoints: string[];
+    estimatedWeeks: string;
+  }>;
+  methodologySnapshot: string;
+  risksAndMitigations: string[];
+  expectedContribution: string;
+}
+
+function sanitizeStringList(value: unknown, maxItems: number, maxLength: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => sanitizeText(item, maxLength))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+export async function draftOutlineFromRequest(
+  rawInput: Partial<OutlineGenerationInput>
+): Promise<ResearchOutlineResult> {
+  const title = sanitizeText(rawInput.title, 300);
+  if (!title) {
+    throw new TopicGenerationError('Please select a research topic before drafting an outline.', 400);
+  }
+
+  const discipline = sanitizeText(rawInput.discipline, 80) || 'Interdisciplinary Studies';
+  const level: AcademicLevel = VALID_LEVELS.includes(rawInput.level as AcademicLevel)
+    ? (rawInput.level as AcademicLevel)
+    : 'BSc';
+  const methodology = sanitizeText(rawInput.methodology, 80) || 'Computational / Quantitative';
+  const resourceTier =
+    sanitizeText(rawInput.resourceTier, 80) || 'Desk, Library & Open Datasets';
+  const region = sanitizeText(rawInput.region, 80) || 'Global';
+  const timeframe = sanitizeText(rawInput.timeframe, 40) || '12–16 weeks';
+  const rationale = sanitizeText(rawInput.rationale, 900);
+  const variables = sanitizeText(rawInput.variables, 500);
+  const suggestedMethod = sanitizeText(rawInput.suggestedMethod, 600);
+
+  const safeAnchorPapers: ServerAnchorPaper[] = Array.isArray(rawInput.anchorPapers)
+    ? rawInput.anchorPapers
+        .filter(
+          (p): p is ServerAnchorPaper =>
+            Boolean(p && typeof p === 'object' && typeof p.title === 'string' && typeof p.doiUrl === 'string' && isSafeHttpUrl(p.doiUrl))
+        )
+        .slice(0, 4)
+        .map((p) => ({
+          title: sanitizeText(p.title, 260),
+          authors: sanitizeText(p.authors, 120) || 'Scholarly Consortium',
+          year: typeof p.year === 'number' ? p.year : 2025,
+          journal: sanitizeText(p.journal, 140) || 'Peer-Reviewed Journal',
+          doiUrl: p.doiUrl,
+          doiLabel: sanitizeText(p.doiLabel, 120) || p.doiUrl.replace(/^https?:\/\/(dx\.)?doi\.org\//i, ''),
+        }))
+    : [];
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    throw new TopicGenerationError(
+      'GEMINI_API_KEY is not active on this deployment. Add it in Vercel Project Settings → Environment Variables (Production), or Settings → Secrets in AI Studio, then redeploy.',
+      503
+    );
+  }
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  const anchorSummary =
+    safeAnchorPapers.length > 0
+      ? safeAnchorPapers
+          .map((p, i) => `[${i + 1}] ${p.authors} (${p.year}) — "${p.title}" (${p.journal})`)
+          .join('\n')
+      : 'None attached yet; recommend standard database search strategies appropriate to the discipline.';
+
+  const systemInstruction = `You are a senior academic thesis supervisor across all university disciplines (Sciences, Engineering, Health, Economics & Business, Law, Education, Social Sciences, Arts & Humanities, and Agriculture).
+Draft a clear, logically sequenced, supervisor-ready research proposal outline for the exact topic provided.
+Rules:
+- Adapt chapter headings and terminology to the discipline (e.g., doctrinal/statutory chapters for Law, studio/design phases for Architecture, experimental controls/assays for Wet-Lab Sciences, datasets/identification strategy for Economics, qualitative coding/corpus for Humanities).
+- Every section must logically build on the previous one from problem framing to contribution, fitting realistically within the student's timeframe and resource tier.
+- Provide 5 or 6 ordered sections in "sections", each with 3–4 concrete, actionable bullet points in "keyPoints" and a realistic timeline window in "estimatedWeeks" (spanning the stated timeframe).
+- Never invent DOIs, fake citations, or author names inside any text field; anchor references are attached separately.`;
+
+  const prompt = `Draft a logical research outline for this topic:
+- Working Title: ${title}
+- Discipline / Field: ${discipline}
+- Academic Level: ${level}
+- Methodology: ${methodology}
+- Resource Tier: ${resourceTier}
+- Regional Context: ${region}
+- Target Timeframe: ${timeframe}
+${rationale ? `- Feasibility Rationale: ${rationale}` : ''}
+${variables ? `- Core Variables / Analytical Scope: ${variables}` : ''}
+${suggestedMethod ? `- Suggested Methodology: ${suggestedMethod}` : ''}
+
+Attached Verified Anchor Papers:
+${anchorSummary}`;
+
+  let responseText: string | undefined;
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            executiveSummary: {
+              type: Type.STRING,
+              description: '2–3 sentence overview summarizing the logical arc and feasibility of the study.',
+            },
+            problemStatement: {
+              type: Type.STRING,
+              description: 'Concise 2–3 sentence problem and literature gap statement.',
+            },
+            aim: {
+              type: Type.STRING,
+              description: 'One clear overarching research aim.',
+            },
+            objectives: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '3–4 sequential, measurable research objectives.',
+            },
+            researchQuestions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '2–3 focused research questions or testable hypotheses.',
+            },
+            sections: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  heading: {
+                    type: Type.STRING,
+                    description: 'Logical chapter or section heading adapted to the discipline.',
+                  },
+                  purpose: {
+                    type: Type.STRING,
+                    description: 'One sentence explaining this section’s role in the argument.',
+                  },
+                  keyPoints: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: '3–4 concrete sub-points or tasks to write in this section.',
+                  },
+                  estimatedWeeks: {
+                    type: Type.STRING,
+                    description: 'Realistic schedule window, e.g., "Weeks 1–2".',
+                  },
+                },
+                required: ['heading', 'purpose', 'keyPoints', 'estimatedWeeks'],
+              },
+              description: '5–6 logically ordered sections from Introduction to Conclusion/Contribution.',
+            },
+            methodologySnapshot: {
+              type: Type.STRING,
+              description: 'Practical execution summary aligned with the student resource tier.',
+            },
+            risksAndMitigations: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: '2–3 likely practical constraints paired with concrete mitigations.',
+            },
+            expectedContribution: {
+              type: Type.STRING,
+              description: '1–2 sentences summarizing academic or applied contribution.',
+            },
+          },
+          required: [
+            'executiveSummary',
+            'problemStatement',
+            'aim',
+            'objectives',
+            'researchQuestions',
+            'sections',
+            'methodologySnapshot',
+            'risksAndMitigations',
+            'expectedContribution',
+          ],
+        },
+      },
+    });
+    responseText = response.text;
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : 'Upstream outline drafting request failed.';
+    throw new TopicGenerationError(
+      `Unable to draft outline right now (${message}). Please try again shortly.`,
+      502
+    );
+  }
+
+  if (!responseText) {
+    throw new TopicGenerationError('Outline drafting returned an empty response.', 502);
+  }
+
+  let parsed: Partial<GeminiOutlineDraft>;
+  try {
+    parsed = JSON.parse(responseText.trim()) as Partial<GeminiOutlineDraft>;
+  } catch {
+    throw new TopicGenerationError('Failed to parse structured outline output.', 502);
+  }
+
+  const sections: OutlineSection[] = Array.isArray(parsed.sections)
+    ? parsed.sections
+        .filter((s) => s && typeof s === 'object' && typeof s.heading === 'string')
+        .slice(0, 7)
+        .map((s) => ({
+          heading: sanitizeText(s.heading, 140),
+          purpose: sanitizeText(s.purpose, 320),
+          keyPoints: sanitizeStringList(s.keyPoints, 5, 240),
+          estimatedWeeks: sanitizeText(s.estimatedWeeks, 40) || 'Flexible',
+        }))
+    : [];
+
+  if (sections.length === 0) {
+    throw new TopicGenerationError('Outline draft was incomplete. Please try again.', 502);
+  }
+
+  return {
+    workingTitle: title,
+    discipline,
+    level,
+    methodology,
+    resourceTier,
+    timeframe,
+    executiveSummary: sanitizeText(parsed.executiveSummary, 800),
+    problemStatement: sanitizeText(parsed.problemStatement, 800),
+    aim: sanitizeText(parsed.aim, 400),
+    objectives: sanitizeStringList(parsed.objectives, 5, 260),
+    researchQuestions: sanitizeStringList(parsed.researchQuestions, 4, 260),
+    sections,
+    methodologySnapshot: sanitizeText(parsed.methodologySnapshot, 700),
+    risksAndMitigations: sanitizeStringList(parsed.risksAndMitigations, 4, 300),
+    expectedContribution: sanitizeText(parsed.expectedContribution, 500),
+    anchorPapers: safeAnchorPapers,
+  };
+}
+

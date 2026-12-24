@@ -5,6 +5,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
+  draftOutlineFromRequest,
   generateTopicsFromRequest,
   TopicGenerationError,
 } from './src/server/topicEngine.ts';
@@ -22,7 +23,10 @@ async function startServer() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+    });
   });
 
   app.post('/api/generate-topics', async (req, res) => {
@@ -37,6 +41,22 @@ async function startServer() {
       }
       const message =
         error instanceof Error ? error.message : 'Unexpected server error generating topics.';
+      res.status(500).json({ error: message });
+    }
+  });
+
+  app.post('/api/draft-outline', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const result = await draftOutlineFromRequest(body);
+      res.status(200).json({ outline: result });
+    } catch (error) {
+      if (error instanceof TopicGenerationError) {
+        res.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      const message =
+        error instanceof Error ? error.message : 'Unexpected server error drafting outline.';
       res.status(500).json({ error: message });
     }
   });

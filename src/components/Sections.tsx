@@ -308,12 +308,12 @@ export function FeaturesSection() {
                   <FileText className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <h3 className="text-xl sm:text-2xl font-semibold tracking-[-0.015em] text-[#0C1424] mb-3">
-                  Feasibility Rationale & Proposal Brief Export
+                  Logical Outline & Proposal Brief Export
                 </h3>
                 <p className="text-sm text-slate-600 leading-[1.65]">
-                  Every topic includes a concise 3-sentence justification, study variables,
-                  suggested assay or analytical workflow, and verified DOI anchor papers—ready to
-                  bookmark or export as a clean Markdown or one-page PDF brief for your supervisor.
+                  Every topic includes a concise justification, study variables, verified DOI anchor
+                  papers, and a one-click chapter-by-chapter logical outline with aims, objectives,
+                  and a realistic weekly timeline—ready to copy or export as Markdown.
                 </p>
               </div>
               <a
